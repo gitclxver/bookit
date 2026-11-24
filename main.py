@@ -1,264 +1,634 @@
-from datetime import datetime
 
-students = {}
+from datetime import datetime, timedelta
+
+customers = {}
 bookings = {}
+services = {}
+providers = {}
+
 yearly_counters = {
-    "students": {},
-    "bookings":{}
+    "customers": {},
+    "bookings": {},
+    "services": {},
+    "providers": {}
 }
 
-HOURLY_RATE = 50
+DAYS = [
+    "Monday", "Tuesday", "Wednesday",
+    "Thursday", "Friday", "Saturday", "Sunday"
+]
+
+
+# ID GENERATION
+
+def generate_id(category):
+    year_str = str(datetime.now().year)
+    prefix = year_str[-2:]
+
+    count = yearly_counters[category].get(prefix, 0) + 1
+    yearly_counters[category][prefix] = count
+
+    sequence = str(count).zfill(3)
+    return int(prefix + sequence)
+
+
+def generate_customer_id():
+    return generate_id("customers")
+
+
+def generate_booking_id():
+    return generate_id("bookings")
+
+
+def generate_service_id():
+    return generate_id("services")
+
+
+def generate_provider_id():
+    return generate_id("providers")
+
+
+# APPOINTMENT VALIDATION
 
 def validate_appointment(date_input, time_input):
-
-    combined_date = date_input + ":" + time_input
     try:
-        appointment = datetime.strptime(combined_date, "%Y-%m-%d %H:%M")
+        appointment = datetime.strptime(
+            f"{date_input} {time_input}",
+            "%Y-%m-%d %H:%M"
+        )
     except ValueError:
-        print("Invalid Date or Time. Please use YYYY-MM-DD and HH:MM")
+        print("Invalid date or time. Use YYYY-MM-DD and HH:MM.")
         return False
 
-
-    today = datetime.now().date()
-    now = str(datetime.now().hour) +":"+ str(datetime.now().minute) 
-
-    if appointment < today:
-        print(f"You cannot book an appointment in the past. Enter Date Past {today} and a time past {now}")
+    if appointment <= datetime.now():
+        print("You cannot book an appointment in the past.")
         return False
 
     return True
 
 
-def generate_student_id ():
-    year_str = str(datetime.now().year)
+# PROVIDER MANAGEMENT
 
-    prefix = year_str[0] + year_str[2:]
+def get_daily_availability():
+    availability = {}
 
-    count = yearly_counters["students"].get(prefix, 0) + 1
+    print("\nSet your weekly availability.")
+    print("Example: 09:00-12:00, 13:00-17:00")
+    print("Leave blank if unavailable that day.")
 
-    yearly_counters['students'][prefix] = count
+    for day in DAYS:
+        while True:
+            user_input = input(f"\n{day}: ").strip()
 
-    sequence = str(count + 1).zfill(3)
+            if not user_input:
+                availability[day] = []
+                break
 
-    return int(prefix + sequence)
+            try:
+                windows = []
 
-def generate_booking_id ():
-    year_str = str(datetime.now().year)
-    
-    prefix = year_str[0] + year_str[2:]
-    
-    count = yearly_counters["bookings"].get(prefix, 0) + 1
-    
-    yearly_counters['bookings'][prefix] = count
-    
-    sequence = str(count + 1).zfill(2)
-    
-    return int(prefix + sequence)
+                for period in user_input.split(","):
+                    start, end = period.strip().split("-")
 
-def add_student(students):
+                    start_time = datetime.strptime(
+                        start.strip(), "%H:%M"
+                    )
+                    end_time = datetime.strptime(
+                        end.strip(), "%H:%M"
+                    )
 
-    first_name = input("First name: ")
-    last_name = input("Last name: ")
-                
-    level = input("Level (HS/Uni): ").strip().lower()
-    
-    if level in ["hs", "high school", "highschool"]:
-        level = 'hs'
-    
-    elif level in ["uni", "university"]:
-        level = 'uni'
-    
-    else:
-        print("Invalid education level.")
+                    if start_time >= end_time:
+                        raise ValueError
+
+                    windows.append((
+                        start_time.strftime("%H:%M"),
+                        end_time.strftime("%H:%M")
+                    ))
+
+                windows.sort()
+
+                # Prevent overlapping availability windows.
+                for i in range(1, len(windows)):
+                    if windows[i][0] < windows[i - 1][1]:
+                        raise ValueError
+
+                availability[day] = windows
+                break
+
+            except ValueError:
+                print(
+                    "Invalid availability. Use HH:MM-HH:MM "
+                    "and ensure periods do not overlap."
+                )
+
+    return availability
+
+
+def add_provider(providers):
+    name = input("Enter provider name: ").strip()
+
+    if not name:
+        print("Provider name cannot be empty.")
         return
-    
-    
-    student_id = generate_student_id()
-    
-    students[student_id] = {
-        "first_name": first_name,
-        "last_name": last_name,
-        "level": level,
-    } 
-    print(
-        f"Student Added Successfully: "
-        f"ID #{student_id} {first_name} {last_name}"
-    )
-    
-    return
 
-def calculate_price (hours):
-    total = hours * HOURLY_RATE
+    availability = get_daily_availability()
+    provider_id = generate_provider_id()
+
+    providers[provider_id] = {
+        "name": name,
+        "availability": availability
+    }
+
+    print(f"\nProvider added successfully: #{provider_id}")
+
+
+def view_providers(providers):
+    if not providers:
+        print("No providers registered.")
+        return
+
+    print("\nRegistered Providers:")
+
+    for provider_id, provider in providers.items():
+        print(f"\nProvider ID: {provider_id}")
+        print(f"Name: {provider['name']}")
+
+        for day, windows in provider["availability"].items():
+            if windows:
+                periods = ", ".join(
+                    f"{start}-{end}" for start, end in windows
+                )
+                print(f"{day}: {periods}")
+            else:
+                print(f"{day}: Unavailable")
+
+
+# CUSTOMER MANAGEMENT
+
+def add_customer(customers):
+    first_name = input("First name: ").strip()
+    last_name = input("Last name: ").strip()
+
+    if not first_name or not last_name:
+        print("First name and last name are required.")
+        return
+
+    customer_id = generate_customer_id()
+
+    customers[customer_id] = {
+        "first_name": first_name,
+        "last_name": last_name
+    }
+
+    print(
+        f"Customer added successfully: "
+        f"ID #{customer_id} {first_name} {last_name}"
+    )
+
+
+def view_customers(customers):
+    if not customers:
+        print("No registered customers.")
+        return
+
+    print("\nRegistered Customers:")
+
+    for customer_id, customer in customers.items():
+        print(f"\nCustomer ID: {customer_id}")
+        print(f"First Name: {customer['first_name']}")
+        print(f"Last Name: {customer['last_name']}")
+
+
+# SERVICE MANAGEMENT
+
+def add_service(services, providers):
+    if not providers:
+        print("Register a provider first.")
+        return
+
+    view_providers(providers)
+
+    try:
+        provider_id = int(input("\nEnter Provider ID: "))
+    except ValueError:
+        print("Invalid provider ID.")
+        return
+
+    if provider_id not in providers:
+        print("Provider not found.")
+        return
+
+    name = input("Enter service name: ").strip()
+
+    if not name:
+        print("Service name cannot be empty.")
+        return
+
+    pricing_type = input(
+        "Pricing type (Hourly/Fixed): "
+    ).strip().lower()
+
+    if pricing_type == "hourly":
+        pricing_type = "HOURLY"
+    elif pricing_type == "fixed":
+        pricing_type = "FIXED"
+    else:
+        print("Enter either Hourly or Fixed.")
+        return
+
+    try:
+        price = float(input("Enter service price: "))
+    except ValueError:
+        print("Enter a valid numeric price.")
+        return
+
+    if price <= 0:
+        print("Price must be greater than zero.")
+        return
+
+    duration = 1
+
+    service_id = generate_service_id()
+
+    services[service_id] = {
+        "provider_id": provider_id,
+        "name": name,
+        "pricing_type": pricing_type,
+        "price": price,
+        "duration": duration
+    }
+
+    print(f"Service '{name}' added successfully!")
+
+
+def view_services(services, provider_id=None):
+    found = False
+
+    print("\nAvailable Services:")
+
+    for service_id, service in services.items():
+
+        # Only show services belonging to the selected provider.
+        if (
+            provider_id is not None
+            and service["provider_id"] != provider_id
+        ):
+            continue
+
+        found = True
+
+        print(f"\nService ID: {service_id}")
+        print(f"Provider ID: {service['provider_id']}")
+        print(f"Name: {service['name']}")
+        print(f"Pricing Type: {service['pricing_type']}")
+        print(f"Price: N${service['price']:.2f}")
+
+        if service["pricing_type"] == "HOURLY":
+            print("Price Unit: Per hour")
+        else:
+            print("Price Unit: Per appointment")
+
+        print(f"Default Duration: {service['duration']} hour(s)")
+
+    if not found:
+        print("No services available.")
+
+
+# PRICING
+
+def calculate_price(service, duration):
+    pricing_type = service["pricing_type"]
+    price = service["price"]
+
+    if pricing_type == "HOURLY":
+        total = price * duration
+    elif pricing_type == "FIXED":
+        total = price
+    else:
+        raise ValueError("Invalid pricing type.")
+
     return total
 
 
-def add_booking(students, bookings):
+# PROVIDER AVAILABILITY CHECK
+
+def check_provider_availability(provider, date, start_time, duration):
+    appointment_start = datetime.strptime(
+        f"{date} {start_time}",
+        "%Y-%m-%d %H:%M"
+    )
+
+    appointment_end = appointment_start + timedelta(hours=duration)
+
+    # Appointments cannot cross midnight.
+    if appointment_end.date() != appointment_start.date():
+        return False
+
+    day = appointment_start.strftime("%A")
+    daily_windows = provider["availability"].get(day, [])
+
+    for window_start, window_end in daily_windows:
+        available_start = datetime.strptime(
+            f"{date} {window_start}",
+            "%Y-%m-%d %H:%M"
+        )
+
+        available_end = datetime.strptime(
+            f"{date} {window_end}",
+            "%Y-%m-%d %H:%M"
+        )
+
+        # The entire appointment must fit inside one availability window.
+        if (
+            appointment_start >= available_start
+            and appointment_end <= available_end
+        ):
+            return True
+
+    return False
+
+
+# BOOKING CONFLICT CHECK
+
+def check_booking_conflict(
+    bookings, provider_id, date, start_time, duration
+):
+    new_start = datetime.strptime(
+        f"{date} {start_time}",
+        "%Y-%m-%d %H:%M"
+    )
+
+    new_end = new_start + timedelta(hours=duration)
+
+    if new_end.date() != new_start.date():
+        return True
+
+    for booking in bookings.values():
+
+        # Ignore bookings belonging to other providers.
+        if booking["provider_id"] != provider_id:
+            continue
+
+        # Ignore bookings on different dates.
+        if booking["date"] != date:
+            continue
+
+        # Cancelled bookings do not block availability.
+        if booking["status"] == "CANCELLED":
+            continue
+
+        existing_start = datetime.strptime(
+            f"{booking['date']} {booking['start_time']}",
+            "%Y-%m-%d %H:%M"
+        )
+
+        existing_end = existing_start + timedelta(
+            hours=booking["duration"]
+        )
+
+        # Detect overlapping appointment periods.
+        if existing_start < new_end and existing_end > new_start:
+            return True
+
+    return False
+
+
+# BOOKING MANAGEMENT
+
+def add_booking(customers, bookings, services, providers):
+
+    # Select customer.
+    try:
+        customer_id = int(input("Enter Customer ID: "))
+    except ValueError:
+        print("Invalid customer ID.")
+        return
+
+    if customer_id not in customers:
+        print("Customer not found.")
+        return
+
+    customer = customers[customer_id]
+
+    # Select provider.
+    if not providers:
+        print("No providers registered.")
+        return
+
+    view_providers(providers)
 
     try:
-        student_id = int(input("Please Enter Your Student ID: "))
+        provider_id = int(input("\nEnter Provider ID: "))
     except ValueError:
-        print("Invalid ID. Please Enter A Number.")
-        return 
-    
-    if student_id not in students:
-        print("Student not found!")
+        print("Invalid provider ID.")
         return
 
-    student = students[student_id]
-
-    print(f"Booking for: {student['first_name']} {student['last_name']}")
-
-
-    if student["level"] == "hs":
-        subjects = ["math", "english", "science"]
-    else: 
-        subjects = ["dsa", "dta"]
-
-
-    print("Available subjects:", ", ".join(subjects))
-                
-    subject = input("Choose a subject: ").strip().lower()
-                
-    if subject not in subjects:
-        print("Invalid subject.")
+    if provider_id not in providers:
+        print("Provider not found.")
         return
-    
-                
-    date_input = input("Appointment Date (YYYY-MM-DD): ").strip()
-    time_input = input("Appointment Start Time(HH:MM): ").strip()
+
+    provider = providers[provider_id]
+
+    # Display services belonging to this provider.
+    print(f"\nServices offered by {provider['name']}:")
+
+    provider_services = {
+        service_id: service
+        for service_id, service in services.items()
+        if service["provider_id"] == provider_id
+    }
+
+    if not provider_services:
+        print("This provider has no registered services.")
+        return
+
+    view_services(services, provider_id)
+
+    # Select service.
+    try:
+        service_id = int(input("\nEnter Service ID: "))
+    except ValueError:
+        print("Invalid service ID.")
+        return
+
+    if service_id not in provider_services:
+        print("Service not found for this provider.")
+        return
+
+    service = services[service_id]
+
+    # Get appointment date and time.
+    date_input = input(
+        "Appointment Date (YYYY-MM-DD): "
+    ).strip()
+
+    time_input = input(
+        "Appointment Start Time (HH:MM): "
+    ).strip()
 
     if not validate_appointment(date_input, time_input):
         return
-    
-    
-    try:
-        duration = float(input("Enter a lesson duration (Min: 1 hour / Max: 2 hours): "))
-    except ValueError:
-        print("Please enter a valid number!")
+
+    # Determine appointment duration.
+    if service["pricing_type"] == "HOURLY":
+        try:
+            duration = float(
+                input("Enter appointment duration in hours: ")
+            )
+        except ValueError:
+            print("Enter a valid duration.")
+            return
+
+        if duration <= 0:
+            print("Duration must be greater than zero.")
+            return
+    else:
+        duration = service["duration"]
+
+    # Check the provider's working hours.
+    if not check_provider_availability(
+        provider, date_input, time_input, duration
+    ):
+        print(
+            f"{provider['name']} is unavailable "
+            "during this period."
+        )
         return
 
-    if duration < 1 or duration > 2:
-        print("Please Enter Hours No Less Than 1 and No More Than 2: ")
+    # Check for conflicting bookings.
+    if check_booking_conflict(
+        bookings, provider_id, date_input, time_input, duration
+    ):
+        print("This appointment conflicts with an existing booking.")
         return
 
-    total_price = calculate_price(duration)
+    # Calculate booking price.
+    total_price = calculate_price(service, duration)
 
-    print(f"\nBooking Summary: \n")
-    print(f"Student : {student['first_name']} {student['last_name']}")
-    print(f"Subject: {subject}")
+    # Display booking summary.
+    print("\nBooking Summary:")
+    print(f"Customer: {customer['first_name']} {customer['last_name']}")
+    print(f"Provider: {provider['name']}")
+    print(f"Service: {service['name']}")
     print(f"Date: {date_input}")
     print(f"Start Time: {time_input}")
     print(f"Duration: {duration} hour(s)")
-    print(f"Hourly Rate: N${HOURLY_RATE:.2f}")
+    print(f"Pricing Type: {service['pricing_type']}")
+    print(f"Unit Price: N${service['price']:.2f}")
     print(f"Total Price: N${total_price:.2f}")
 
-    confirmation = input("\nConfirm Booking? (Yes/No): ").strip().lower()
+    confirmation = input(
+        "\nConfirm Booking? (Yes/No): "
+    ).strip().lower()
 
     if confirmation not in ["yes", "y"]:
-        print("Booking Cancelled")
+        print("Booking cancelled.")
         return
-                    
+
+    # Save booking.
     booking_id = generate_booking_id()
-    
+
     bookings[booking_id] = {
-        "student_id" : student_id,
-        "subject": subject,
+        "customer_id": customer_id,
+        "provider_id": provider_id,
+        "service_id": service_id,
+        "service_name": service["name"],
+        "provider_name": provider["name"],
         "date": date_input,
         "start_time": time_input,
         "duration": duration,
-        "hourly_rate": HOURLY_RATE,
+        "pricing_type": service["pricing_type"],
+        "price": service["price"],
         "total_price": total_price,
         "status": "SCHEDULED"
     }
-    
-    print(f"Booking Added Successfully: Booking # {booking_id}")
+
+    print(f"Booking added successfully: Booking #{booking_id}")
 
 
-
-def view_students(students):
-    if not students:
-        print("No Registered Students!")
-        return 
-
-    print("\nRegistered Students: ")
-    for student_id, student in students.items():
-
-        print(f"\nStudent ID: {student_id}")
-        print(f"Student First Name: {student['first_name']}")
-        print(f"Student Last Name: {student['last_name']}")
-        print(f"Education Level: {student['level']}")
-
-def view_bookings ():
-
-    print("\nExisting Bookings: \n")    
-            
+def view_bookings(customers, bookings):
     if not bookings:
-        print("No Booking's Available! ")
-            
-    else:
-        for booking_id, booking in bookings.items():
-            print(f"Booking Number: # {booking_id}")
-            
-            student_id = booking['student_id']
-            student = students[student_id]
-            
-            print(f"Student: {student['first_name']} {student['last_name']}")
-            print(f"Subject: {booking['subject']}")
-            print(f"Date: {booking['date']}")
-            print(f"Start Time: {booking['start_time']}")
-            print(f"Rate: {booking['hourly_rate']:.2f}")
-            print(f"Lesson Duration (Hours): {booking['duration']}")
-            print(f"Total Due: {booking['total_price']}")
-            print(f"Status: {booking['status']}")
+        print("No bookings available.")
+        return
+
+    print("\nExisting Bookings:")
+
+    for booking_id, booking in bookings.items():
+        customer = customers[booking["customer_id"]]
+
+        print(f"\nBooking Number: #{booking_id}")
+        print(
+            f"Customer: {customer['first_name']} "
+            f"{customer['last_name']}"
+        )
+        print(f"Provider: {booking['provider_name']}")
+        print(f"Service: {booking['service_name']}")
+        print(f"Date: {booking['date']}")
+        print(f"Start Time: {booking['start_time']}")
+        print(f"Duration: {booking['duration']} hour(s)")
+        print(f"Pricing Type: {booking['pricing_type']}")
+        print(f"Unit Price: N${booking['price']:.2f}")
+        print(f"Total Due: N${booking['total_price']:.2f}")
+        print(f"Status: {booking['status']}")
 
 
-def cancel_booking ():
+def cancel_booking(bookings):
     try:
         booking_id = int(input("\nEnter Booking ID to cancel: "))
-    
-        if booking_id not in bookings:
-            print("Booking ID does not exist.")
-    
-        elif bookings[booking_id]["status"] == "CANCELLED":
-            print("This booking is already cancelled.")
-    
-        else:
-            bookings[booking_id]["status"] = "CANCELLED"
-            print(f"Booking # {booking_id} cancelled successfully.")
-    
     except ValueError:
-        print("Invalid input. Please enter a numeric booking ID.")
+        print("Invalid input. Enter a numeric booking ID.")
+        return
 
+    if booking_id not in bookings:
+        print("Booking ID does not exist.")
+        return
+
+    if bookings[booking_id]["status"] == "CANCELLED":
+        print("This booking is already cancelled.")
+        return
+
+    bookings[booking_id]["status"] = "CANCELLED"
+
+    print(f"Booking #{booking_id} cancelled successfully.")
+
+
+# MAIN MENU
 
 while True:
-    print("\nWelcome To BookIt")
-    print("1. Add a New Student")
-    print("2. View Students")
-    print("3. Create Booking")
-    print("4. View Bookings")
-    print("5. Cancel Booking")
-    print("6. Exit")
+    print("\n========== BOOKIT ==========")
+    print("1. Register Provider")
+    print("2. View Providers")
+    print("3. Add Customer")
+    print("4. View Customers")
+    print("5. Add Service")
+    print("6. View Services")
+    print("7. Create Booking")
+    print("8. View Bookings")
+    print("9. Cancel Booking")
+    print("10. Exit")
 
-    choice = input("\nSelect an option: ")
+    choice = input("\nSelect an option: ").strip()
 
     if choice == "1":
-        add_student(students)
-
+        add_provider(providers)
     elif choice == "2":
-        view_students(students)
-
+        view_providers(providers)
     elif choice == "3":
-        add_booking(students, bookings)
-
+        add_customer(customers)
     elif choice == "4":
-        view_bookings()
-
+        view_customers(customers)
     elif choice == "5":
-        cancel_booking()
-
+        add_service(services, providers)
     elif choice == "6":
-        print("End Of Program")
+        view_services(services)
+    elif choice == "7":
+        add_booking(customers, bookings, services, providers)
+    elif choice == "8":
+        view_bookings(customers, bookings)
+    elif choice == "9":
+        cancel_booking(bookings)
+    elif choice == "10":
+        print("End of program.")
         break
-
     else:
         print("Invalid option.")
