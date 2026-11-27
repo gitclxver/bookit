@@ -22,5 +22,6 @@ A simple automated booking application to help me manage my tutoring sessions an
 ## Engineering/Development Goals:
 
 1. Implement Appointment Booking
-2. 
+2. Implement a frontend 
+3. Implement a mobile app
 
