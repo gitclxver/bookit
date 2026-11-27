@@ -22,3 +22,17 @@ export interface DashboardStat {
     description: string;
     trend: "up" | "down" | "neutral";
 }
+
+
+export type PricingType = "HOURLY" | "FIXED";
+
+export interface Service {
+  id: string;
+  providerId: string;
+  name: string;
+  description: string;
+  pricingType: PricingType;
+  price: number;
+  duration: number;
+  isActive: boolean;
+}

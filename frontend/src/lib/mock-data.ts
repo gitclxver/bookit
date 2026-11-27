@@ -1,4 +1,5 @@
 import type { Booking, DashboardStat } from "@/types";
+import type { Service } from "@/types";
 
 export const dashboardStats: DashboardStat[] = [
   {
@@ -92,4 +93,39 @@ export const weeklyActivity = [
   { day: "Fri", bookings: 10 },
   { day: "Sat", bookings: 5 },
   { day: "Sun", bookings: 3 },
+];
+
+
+
+export const initialServices: Service[] = [
+  {
+    id: "SRV-001",
+    providerId: "PRV-001",
+    name: "Mathematics Tutoring",
+    description: "Individual mathematics tutoring sessions.",
+    pricingType: "HOURLY",
+    price: 150,
+    duration: 60,
+    isActive: true,
+  },
+  {
+    id: "SRV-002",
+    providerId: "PRV-001",
+    name: "Programming Lessons",
+    description: "Programming fundamentals and practical coding.",
+    pricingType: "HOURLY",
+    price: 150,
+    duration: 90,
+    isActive: true,
+  },
+  {
+    id: "SRV-003",
+    providerId: "PRV-001",
+    name: "Exam Preparation",
+    description: "A complete examination preparation session.",
+    pricingType: "FIXED",
+    price: 350,
+    duration: 120,
+    isActive: true,
+  },
 ];

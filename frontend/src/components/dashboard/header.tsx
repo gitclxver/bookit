@@ -37,7 +37,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
 
         <div className="flex items-center gap-3 border-l border-slate-200 pl-4">
           <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700">
-            JD
+            TM
           </div>
 
           <div className="hidden sm:block">
