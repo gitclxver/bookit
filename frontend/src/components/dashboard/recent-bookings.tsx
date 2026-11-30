@@ -1,27 +1,34 @@
-import { recentBookings } from "@/lib/mock-data";
-import type { BookingStatus } from "@/types";
 import Link from "next/link";
+import type { Booking } from "@/types";
 
-const statusStyles: Record<BookingStatus, string> = {
-  CONFIRMED: "bg-emerald-50 text-emerald-700",
-  PENDING: "bg-amber-50 text-amber-700",
-  CANCELLED: "bg-red-50 text-red-700",
-  COMPLETED: "bg-blue-50 text-blue-700",
-};
-
-function formatDate(date: string) {
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${date}T00:00:00Z`));
+interface RecentBookingsProps {
+  bookings: Booking[];
 }
 
-export default function RecentBookings() {
+function getStatusStyle(status: Booking["bookingStatus"]) {
+  switch (status) {
+    case "CONFIRMED":
+      return "bg-green-50 text-green-700";
+    case "PENDING":
+      return "bg-amber-50 text-amber-700";
+    case "COMPLETED":
+      return "bg-blue-50 text-blue-700";
+    case "CANCELLED":
+    case "REJECTED":
+      return "bg-red-50 text-red-700";
+  }
+}
+
+export default function RecentBookings({ bookings }: RecentBookingsProps) {
+  const recent = [...bookings]
+    .sort((a, b) =>
+      `${b.date} ${b.startTime}`.localeCompare(`${a.date} ${a.startTime}`),
+    )
+    .slice(0, 5);
+
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex items-center justify-between border-b border-slate-100 p-6">
+    <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="flex items-center justify-between">
         <div>
           <h2 className="font-semibold text-slate-900">Recent bookings</h2>
           <p className="mt-1 text-sm text-slate-500">
@@ -31,64 +38,74 @@ export default function RecentBookings() {
 
         <Link
           href="/dashboard/bookings"
-          className="text-sm font-semibold text-blue-600 hover:text-blue-700"
+          className="text-sm font-medium text-blue-600 hover:text-blue-700"
         >
           View all
         </Link>
       </div>
 
-      <div className="overflow-x-auto">
-        {/* <table className="w-full min-w-[750px] text-left"> */}
-        <table className="w-full min-w-187.5 text-left">
-          <thead className="bg-slate-50">
-            <tr className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              <th className="px-6 py-4">Customer</th>
-              <th className="px-6 py-4">Service</th>
-              <th className="px-6 py-4">Date & time</th>
-              <th className="px-6 py-4">Price</th>
-              <th className="px-6 py-4">Status</th>
+      <div className="mt-6 overflow-x-auto">
+        <table className="w-full min-w-150 text-left">
+          <thead>
+            <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
+              <th className="pb-3 font-medium">Customer</th>
+              <th className="pb-3 font-medium">Service</th>
+              <th className="pb-3 font-medium">Date</th>
+              <th className="pb-3 font-medium">Status</th>
+              <th className="pb-3 text-right font-medium">Price</th>
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-slate-100">
-            {recentBookings.map((booking) => (
+          <tbody>
+            {recent.map((booking) => (
               <tr
                 key={booking.id}
-                className="transition-colors hover:bg-slate-50"
+                className="border-b border-slate-50 last:border-0"
               >
-                <td className="px-6 py-4">
+                <td className="py-4 pr-4">
                   <p className="text-sm font-medium text-slate-800">
                     {booking.customerName}
                   </p>
                   <p className="mt-1 text-xs text-slate-400">{booking.id}</p>
                 </td>
 
-                <td className="px-6 py-4 text-sm text-slate-600">
+                <td className="py-4 pr-4 text-sm text-slate-600">
                   {booking.serviceName}
                 </td>
 
-                <td className="px-6 py-4">
-                  <p className="text-sm text-slate-700">
-                    {formatDate(booking.date)}
+                <td className="py-4 pr-4">
+                  <p className="text-sm text-slate-700">{booking.date}</p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {booking.startTime}
                   </p>
-                  <p className="mt-1 text-xs text-slate-400">{booking.time}</p>
                 </td>
 
-                <td className="px-6 py-4 text-sm font-medium text-slate-800">
-                  E {booking.price.toFixed(2)}
-                </td>
-
-                <td className="px-6 py-4">
+                <td className="py-4">
                   <span
-                    className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
-                      statusStyles[booking.status]
-                    }`}
+                    className={`rounded-full px-2.5 py-1 text-xs font-medium ${getStatusStyle(
+                      booking.bookingStatus,
+                    )}`}
                   >
-                    {booking.status}
+                    {booking.bookingStatus}
                   </span>
+                </td>
+
+                <td className="py-4 text-right text-sm font-semibold text-slate-800">
+                  N$ {booking.price.toFixed(2)}
                 </td>
               </tr>
             ))}
+
+            {recent.length === 0 && (
+              <tr>
+                <td
+                  colSpan={5}
+                  className="py-10 text-center text-sm text-slate-500"
+                >
+                  No bookings for this provider yet.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

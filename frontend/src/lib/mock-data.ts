@@ -1,5 +1,66 @@
-import type { Booking, DashboardStat } from "@/types";
-import type { Service } from "@/types";
+import type {
+  Booking,
+  Customer,
+  DashboardStat,
+  Provider,
+  Service,
+} from "@/types";
+
+export const initialProviders: Provider[] = [
+  {
+    id: "PRV-001",
+    name: "Edulag Tutoring Academy",
+    username: "edulagtutoring",
+    description: "Personalised tutoring and academic support.",
+    email: "hello@edulag.example",
+    phone: "+264 81 000 0001",
+    location: "Windhoek, Namibia",
+    isActive: true,
+  },
+  {
+    id: "PRV-002",
+    name: "BrightPath Studio",
+    username: "brightpath-studio",
+    description: "Professional learning and consultation services.",
+    email: "hello@brightpath.example",
+    phone: "+264 81 000 0002",
+    location: "Swakopmund, Namibia",
+    isActive: true,
+  },
+];
+
+export const initialCustomers: Customer[] = [
+  {
+    id: "CUS-001",
+    name: "Michael Jackson",
+    email: "michael@example.com",
+    phone: "+264 81 111 0001",
+  },
+  {
+    id: "CUS-002",
+    name: "Scotts Maphuma",
+    email: "scotts@example.com",
+    phone: "+264 81 111 0002",
+  },
+  {
+    id: "CUS-003",
+    name: "Cooper Flagg",
+    email: "cooper@example.com",
+    phone: "+264 81 111 0003",
+  },
+  {
+    id: "CUS-004",
+    name: "Michael Olise",
+    email: "olise@example.com",
+    phone: "+264 81 111 0004",
+  },
+  {
+    id: "CUS-005",
+    name: "Chris Hamsworth",
+    email: "chris@example.com",
+    phone: "+264 81 111 0005",
+  },
+];
 
 export const dashboardStats: DashboardStat[] = [
   {
@@ -32,71 +93,6 @@ export const dashboardStats: DashboardStat[] = [
   },
 ];
 
-export const recentBookings: Booking[] = [
-  {
-    id: "BK-1001",
-    customerName: "Michael Jackson",
-    serviceName: "Mathematics Tutoring",
-    date: "2026-11-25",
-    time: "09:00",
-    duration: 60,
-    price: 150,
-    status: "CONFIRMED",
-  },
-  {
-    id: "BK-1002",
-    customerName: "Scotts Maphuma",
-    serviceName: "Programming Lessons",
-    date: "2026-11-25",
-    time: "11:00",
-    duration: 90,
-    price: 225,
-    status: "PENDING",
-  },
-  {
-    id: "BK-1003",
-    customerName: "Cooper Flagg",
-    serviceName: "Mathematics Tutoring",
-    date: "2026-11-26",
-    time: "14:00",
-    duration: 60,
-    price: 150,
-    status: "CONFIRMED",
-  },
-  {
-    id: "BK-1004",
-    customerName: "Michael Olise",
-    serviceName: "Physics Tutoring",
-    date: "2026-11-27",
-    time: "10:00",
-    duration: 60,
-    price: 175,
-    status: "COMPLETED",
-  },
-  {
-    id: "BK-1005",
-    customerName: "Chris Hamsworth",
-    serviceName: "Programming Lessons",
-    date: "2026-11-28",
-    time: "13:00",
-    duration: 90,
-    price: 225,
-    status: "CANCELLED",
-  },
-];
-
-export const weeklyActivity = [
-  { day: "Mon", bookings: 8 },
-  { day: "Tue", bookings: 12 },
-  { day: "Wed", bookings: 6 },
-  { day: "Thu", bookings: 15 },
-  { day: "Fri", bookings: 10 },
-  { day: "Sat", bookings: 5 },
-  { day: "Sun", bookings: 3 },
-];
-
-
-
 export const initialServices: Service[] = [
   {
     id: "SRV-001",
@@ -128,4 +124,114 @@ export const initialServices: Service[] = [
     duration: 120,
     isActive: true,
   },
+  {
+    id: "SRV-004",
+    providerId: "PRV-002",
+    name: "Academic Consultation",
+    description: "One-on-one academic guidance and planning.",
+    pricingType: "HOURLY",
+    price: 200,
+    duration: 60,
+    isActive: true,
+  },
+  {
+    id: "SRV-005",
+    providerId: "PRV-002",
+    name: "Study Skills Workshop",
+    description: "A structured session covering effective study methods.",
+    pricingType: "FIXED",
+    price: 400,
+    duration: 90,
+    isActive: true,
+  },
+];
+
+export const initialBookings: Booking[] = [
+  {
+    id: "BK-1001",
+    providerId: "PRV-001",
+    customerId: "CUS-001",
+    serviceId: "SRV-001",
+    customerName: "Michael Jackson",
+    serviceName: "Mathematics Tutoring",
+    date: "2026-12-01",
+    startTime: "09:00",
+    endTime: "10:00",
+    duration: 60,
+    price: 150,
+    bookingStatus: "CONFIRMED",
+    paymentStatus: "PAID",
+  },
+  {
+    id: "BK-1002",
+    providerId: "PRV-001",
+    customerId: "CUS-002",
+    serviceId: "SRV-002",
+    customerName: "Scotts Maphuma",
+    serviceName: "Programming Lessons",
+    date: "2026-12-02",
+    startTime: "11:00",
+    endTime: "12:30",
+    duration: 90,
+    price: 225,
+    bookingStatus: "PENDING",
+    paymentStatus: "UNPAID",
+  },
+  {
+    id: "BK-1003",
+    providerId: "PRV-001",
+    customerId: "CUS-003",
+    serviceId: "SRV-001",
+    customerName: "Cooper Flagg",
+    serviceName: "Mathematics Tutoring",
+    date: "2026-12-03",
+    startTime: "14:00",
+    endTime: "15:00",
+    duration: 60,
+    price: 150,
+    bookingStatus: "CONFIRMED",
+    paymentStatus: "DEPOSIT_PAID",
+  },
+  {
+    id: "BK-1004",
+    providerId: "PRV-002",
+    customerId: "CUS-004",
+    serviceId: "SRV-004",
+    customerName: "Michael Olise",
+    serviceName: "Academic Consultation",
+    date: "2026-12-01",
+    startTime: "10:00",
+    endTime: "11:00",
+    duration: 60,
+    price: 200,
+    bookingStatus: "PENDING",
+    paymentStatus: "UNPAID",
+  },
+  {
+    id: "BK-1005",
+    providerId: "PRV-002",
+    customerId: "CUS-005",
+    serviceId: "SRV-005",
+    customerName: "Chris Hamsworth",
+    serviceName: "Study Skills Workshop",
+    date: "2026-12-04",
+    startTime: "13:00",
+    endTime: "14:30",
+    duration: 90,
+    price: 400,
+    bookingStatus: "CANCELLED",
+    paymentStatus: "REFUNDED",
+  },
+];
+
+export const recentBookings = initialBookings;
+
+export const weeklyActivity = [
+  { day: "Mon", bookings: 8 },
+  { day: "Tue", bookings: 12 },
+  { day: "Wed", bookings: 6 },
+  { day: "Thu", bookings: 15 },
+  { day: "Fri", bookings: 10 },
+  { day: "Sat", bookings: 5 },
+  { day: "Sun", bookings: 3 },
 ];
