@@ -1,566 +1,704 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { Plus, Search, X, Check, Ban, CalendarDays, Clock } from "lucide-react";
-
-import type {
-  Booking,
-  BookingStatus,
-  Customer,
-  PaymentStatus,
-  Service,
-} from "@/types";
-
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
-  initialBookings,
-  initialCustomers,
-  initialServices,
-} from "@/lib/mock-data";
+  Ban,
+  CalendarClock,
+  CalendarDays,
+  CalendarPlus,
+  Check,
+  Clock,
+  CreditCard,
+  Plus,
+  Search,
+  X,
+} from "lucide-react";
+import { api, ApiError } from "@/lib/api";
+import {
+  bookingStatusClass,
+  clock,
+  endTime,
+  formatWhen,
+  money,
+  paymentStatusClass,
+  titleCase,
+  todayInputValue,
+} from "@/lib/format";
+import { useAuth } from "@/components/dashboard/auth-provider";
+import ConfirmDialog, { type ConfirmTone } from "@/components/ui/confirm-dialog";
+import CopyButton from "@/components/ui/copy-button";
+import Modal from "@/components/ui/modal";
+import type { Booking, Service } from "@/types/api";
 
-import { useLocalStorage } from "@/hooks/use-local-storage";
-import { useCurrentProvider } from "@/hooks/use-current-provider";
+const fieldClass =
+  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
 
-function getTodayDate(): string {
-  const today = new Date();
+const STATUSES = [
+  "PENDING_PAYMENT",
+  "PENDING_CONFIRMATION",
+  "CONFIRMED",
+  "COMPLETED",
+  "CANCELLED",
+  "REJECTED",
+];
 
-  return [
-    today.getFullYear(),
-    String(today.getMonth() + 1).padStart(2, "0"),
-    String(today.getDate()).padStart(2, "0"),
-  ].join("-");
-}
-
-// Keeps the server and initial hydration snapshots consistent.
-function subscribeToDate() {
-  return () => {};
-}
-
-function useTodayDate(): string | null {
-  return useSyncExternalStore(subscribeToDate, getTodayDate, () => null);
-}
-
-function createId(prefix: string): string {
-  return `${prefix}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
-}
-
-function toMinutes(time: string): number {
-  const [hours, minutes] = time.split(":").map(Number);
-  return hours * 60 + minutes;
-}
-
-function getEndTime(startTime: string, duration: number): string {
-  const totalMinutes = toMinutes(startTime) + duration;
-
-  const endHours = Math.floor(totalMinutes / 60);
-  const endMinutes = totalMinutes % 60;
-
-  return `${String(endHours).padStart(2, "0")}:${String(endMinutes).padStart(
-    2,
-    "0",
-  )}`;
-}
-
-function getStatusStyle(status: BookingStatus): string {
-  switch (status) {
-    case "CONFIRMED":
-      return "bg-green-50 text-green-700";
-
-    case "PENDING":
-      return "bg-amber-50 text-amber-700";
-
-    case "COMPLETED":
-      return "bg-blue-50 text-blue-700";
-
-    case "CANCELLED":
-    case "REJECTED":
-      return "bg-red-50 text-red-700";
-
-    default:
-      return "bg-slate-50 text-slate-700";
-  }
-}
+type ConfirmState = {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  tone: ConfirmTone;
+  inputLabel?: string;
+  inputPlaceholder?: string;
+  onConfirm: (reason: string) => Promise<void>;
+} | null;
 
 export default function BookingsPage() {
-  const { currentProvider, isLoaded: providerLoaded } = useCurrentProvider();
-
-  // Bookings
-  const [bookings, setBookings, bookingsLoaded] = useLocalStorage<Booking[]>(
-    "bookit_bookings",
-    initialBookings,
-  );
-
-  // Services
-  const [services, , servicesLoaded] = useLocalStorage<Service[]>(
-    "bookit_services",
-    initialServices,
-  );
-
-  // Customers
-  const [customers, setCustomers, customersLoaded] = useLocalStorage<
-    Customer[]
-  >("bookit_customers", initialCustomers);
-
-  const [showModal, setShowModal] = useState(false);
-
+  const router = useRouter();
+  const { token, provider } = useAuth();
+  const [bookings, setBookings] = useState<Booking[] | null>(null);
+  const [services, setServices] = useState<Service[]>([]);
+  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
 
-  // Form fields
-  const [customerName, setCustomerName] = useState("");
-  const [customerEmail, setCustomerEmail] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [createPending, setCreatePending] = useState(false);
+  const [createError, setCreateError] = useState("");
 
+  const [rescheduleTarget, setRescheduleTarget] = useState<Booking | null>(
+    null,
+  );
+  const [rescheduleDate, setRescheduleDate] = useState("");
+  const [rescheduleTime, setRescheduleTime] = useState("09:00");
+  const [reschedulePending, setReschedulePending] = useState(false);
+  const [rescheduleError, setRescheduleError] = useState("");
+
+  const [confirmState, setConfirmState] = useState<ConfirmState>(null);
+  const [confirmPending, setConfirmPending] = useState(false);
+
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [serviceId, setServiceId] = useState("");
   const [date, setDate] = useState("");
   const [startTime, setStartTime] = useState("09:00");
   const [duration, setDuration] = useState(60);
+  const [notes, setNotes] = useState("");
 
-  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("UNPAID");
+  const load = useCallback(async () => {
+    if (!token) return;
+    const [nextBookings, nextServices] = await Promise.all([
+      api.bookings(token),
+      api.services(token),
+    ]);
+    setBookings(nextBookings);
+    setServices(nextServices);
+  }, [token]);
 
-  const todayDate = useTodayDate();
-  const resolvedDate = date || todayDate || "";
-
-  // Only show active services belonging to the selected provider.
-  const providerServices = useMemo(
-    () =>
-      services.filter(
-        (service) =>
-          service.providerId === currentProvider.id && service.isActive,
-      ),
-    [services, currentProvider.id],
-  );
-
-  // If the provider changes, clear the previously selected service.
-  // This prevents a service belonging to another provider being used.
   useEffect(() => {
+    if (!token) return;
+    let active = true;
+    Promise.all([api.bookings(token), api.services(token)])
+      .then(([nextBookings, nextServices]) => {
+        if (!active) return;
+        setBookings(nextBookings);
+        setServices(nextServices);
+      })
+      .catch((caught) => {
+        if (!active) return;
+        setError(
+          caught instanceof ApiError
+            ? caught.message
+            : "Could not load bookings.",
+        );
+        setBookings([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  const activeServices = services.filter((service) => service.is_active);
+  const selectedService = activeServices.find(
+    (service) => String(service.id) === serviceId,
+  );
+
+  const filtered = useMemo(() => {
+    const term = search.toLowerCase();
+    return (bookings ?? [])
+      .filter((booking) => {
+        const matchesSearch =
+          booking.reference.toLowerCase().includes(term) ||
+          booking.service_name.toLowerCase().includes(term) ||
+          String(booking.customer_id).includes(term) ||
+          (booking.notes ?? "").toLowerCase().includes(term);
+        const matchesStatus =
+          statusFilter === "ALL" || booking.status === statusFilter;
+        return matchesSearch && matchesStatus;
+      })
+      .sort((a, b) =>
+        `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`),
+      );
+  }, [bookings, search, statusFilter]);
+
+  function openCreateModal() {
+    setFirstName("");
+    setLastName("");
+    setEmail("");
+    setPhone("");
     setServiceId("");
-    setDuration(60);
-  }, [currentProvider.id]);
-
-  const selectedService = providerServices.find(
-    (service) => service.id === serviceId,
-  );
-
-  // Calculate the booking price based on the service's pricing model.
-  const appointmentPrice = selectedService
-    ? selectedService.pricingType === "HOURLY"
-      ? selectedService.price * (duration / 60)
-      : selectedService.price
-    : 0;
-
-  // Only bookings belonging to the selected provider.
-  const providerBookings = useMemo(
-    () =>
-      bookings.filter((booking) => booking.providerId === currentProvider.id),
-    [bookings, currentProvider.id],
-  );
-
-  // Search and filter the selected provider's bookings.
-  const filteredBookings = useMemo(
-    () =>
-      providerBookings
-        .filter((booking) => {
-          const searchTerm = search.toLowerCase();
-
-          const matchesSearch =
-            booking.customerName.toLowerCase().includes(searchTerm) ||
-            booking.serviceName.toLowerCase().includes(searchTerm) ||
-            booking.id.toLowerCase().includes(searchTerm);
-
-          const matchesStatus =
-            statusFilter === "ALL" || booking.bookingStatus === statusFilter;
-
-          return matchesSearch && matchesStatus;
-        })
-        .sort((a, b) =>
-          `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`),
-        ),
-    [providerBookings, search, statusFilter],
-  );
-
-  function resetForm() {
-    setCustomerName("");
-    setCustomerEmail("");
-    setCustomerPhone("");
-    setServiceId("");
-    setDate("");
+    setDate(todayInputValue());
     setStartTime("09:00");
     setDuration(60);
-    setPaymentStatus("UNPAID");
+    setNotes("");
+    setCreateError("");
+    setShowCreate(true);
   }
 
-  function handleServiceChange(id: string) {
-    setServiceId(id);
-
-    const service = providerServices.find((item) => item.id === id);
-
-    if (service) {
-      setDuration(service.duration);
-    }
+  function openRescheduleModal(booking: Booking) {
+    setRescheduleTarget(booking);
+    setRescheduleDate(booking.date);
+    setRescheduleTime(clock(booking.start_time));
+    setRescheduleError("");
   }
 
-  function handleCreateBooking(event: React.FormEvent<HTMLFormElement>) {
+  async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
-    // Recheck that the selected service still belongs to this provider.
-    const service = providerServices.find((item) => item.id === serviceId);
-
-    if (!service) {
-      alert("Please select an active service for this provider.");
-      return;
+    if (!provider || !selectedService) return;
+    setCreatePending(true);
+    setCreateError("");
+    try {
+      await api.createBooking(
+        provider.username,
+        {
+          service_id: selectedService.id,
+          first_name: firstName.trim(),
+          last_name: lastName.trim(),
+          email: email.trim() || null,
+          phone: phone.trim() || null,
+          appointment_date: date,
+          start_time: startTime,
+          duration_minutes: duration,
+          notes: notes.trim() || null,
+        },
+        crypto.randomUUID(),
+      );
+      await load();
+      setShowCreate(false);
+    } catch (caught) {
+      setCreateError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Could not create the booking.",
+      );
+    } finally {
+      setCreatePending(false);
     }
-
-    if (!customerName.trim()) {
-      alert("Please enter the customer's name.");
-      return;
-    }
-
-    if (!resolvedDate) {
-      alert("Please select an appointment date.");
-      return;
-    }
-
-    if (todayDate && resolvedDate < todayDate) {
-      alert("The appointment date cannot be in the past.");
-      return;
-    }
-
-    if (!startTime) {
-      alert("Please select an appointment start time.");
-      return;
-    }
-
-    if (!Number.isInteger(duration) || duration < 5 || duration % 5 !== 0) {
-      alert("Duration must be in 5-minute increments.");
-      return;
-    }
-
-    const startMinutes = toMinutes(startTime);
-    const endMinutes = startMinutes + duration;
-
-    // There are 1,440 minutes in a day.
-    if (startMinutes < 0 || startMinutes >= 1440 || endMinutes > 1440) {
-      alert("The appointment must finish on the same day.");
-      return;
-    }
-
-    const endTime = getEndTime(startTime, duration);
-
-    // Check for overlapping bookings belonging to this provider.
-    const hasConflict = providerBookings.some((booking) => {
-      if (
-        booking.date !== resolvedDate ||
-        booking.bookingStatus === "CANCELLED" ||
-        booking.bookingStatus === "REJECTED"
-      ) {
-        return false;
-      }
-
-      const existingStart = toMinutes(booking.startTime);
-      const existingEnd = toMinutes(booking.endTime);
-
-      return startMinutes < existingEnd && endMinutes > existingStart;
-    });
-
-    if (hasConflict) {
-      alert("This provider already has a booking during that time.");
-      return;
-    }
-
-    // Find an existing customer by email, if an email was provided.
-    const normalizedEmail = customerEmail.trim().toLowerCase();
-
-    let customer = customers.find(
-      (item) =>
-        normalizedEmail &&
-        item.email &&
-        item.email.trim().toLowerCase() === normalizedEmail,
-    );
-
-    // Create a new customer if no matching customer exists.
-    if (!customer) {
-      customer = {
-        id: createId("CUS"),
-        name: customerName.trim(),
-        email: customerEmail.trim(),
-        phone: customerPhone.trim(),
-      };
-
-      setCustomers((previous) => [...previous, customer!]);
-    }
-
-    // Create the booking.
-    const newBooking: Booking = {
-      id: createId("BK"),
-      providerId: currentProvider.id,
-      customerId: customer.id,
-      serviceId: service.id,
-
-      // Store snapshots so later service edits do not change old bookings.
-      customerName: customerName.trim(),
-      serviceName: service.name,
-
-      date: resolvedDate,
-      startTime,
-      endTime,
-      duration,
-
-      price: appointmentPrice,
-
-      bookingStatus: "PENDING",
-      paymentStatus,
-    };
-
-    setBookings((previous) => [...previous, newBooking]);
-
-    resetForm();
-    setShowModal(false);
   }
 
-  function updateBookingStatus(bookingId: string, status: BookingStatus) {
-    setBookings((previous) =>
-      previous.map((booking) =>
-        booking.id === bookingId && booking.providerId === currentProvider.id
-          ? {
-              ...booking,
-              bookingStatus: status,
-            }
-          : booking,
-      ),
-    );
+  async function handleReschedule(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token || !rescheduleTarget) return;
+    setReschedulePending(true);
+    setRescheduleError("");
+    try {
+      await api.rescheduleBooking(
+        token,
+        rescheduleTarget.id,
+        rescheduleDate,
+        rescheduleTime,
+      );
+      await load();
+      setRescheduleTarget(null);
+    } catch (caught) {
+      setRescheduleError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Could not reschedule the booking.",
+      );
+    } finally {
+      setReschedulePending(false);
+    }
   }
 
-  function updatePaymentStatus(bookingId: string, status: PaymentStatus) {
-    setBookings((previous) =>
-      previous.map((booking) =>
-        booking.id === bookingId && booking.providerId === currentProvider.id
-          ? {
-              ...booking,
-              paymentStatus: status,
-            }
-          : booking,
-      ),
-    );
-  }
-
-  // Do not render the page until all required local data has loaded.
-  if (
-    !providerLoaded ||
-    !bookingsLoaded ||
-    !servicesLoaded ||
-    !customersLoaded
+  function promptStatusChange(
+    booking: Booking,
+    status: "CONFIRMED" | "REJECTED" | "COMPLETED",
   ) {
+    if (!token) return;
+
+    if (
+      status === "CONFIRMED" &&
+      Number(booking.deposit_required) > 0 &&
+      !["DEPOSIT_PAID", "PARTIALLY_PAID", "PAID"].includes(
+        booking.payment_status,
+      )
+    ) {
+      setConfirmState({
+        title: `Verify deposit before confirming ${booking.reference}`,
+        description: `This booking requires a ${money(booking.deposit_required, booking.currency)} deposit (payment status: ${titleCase(booking.payment_status)}). Verify the customer's deposit in Payments once received, or share the checkout link so they can submit their payment reference.`,
+        confirmLabel: "Go to Payments",
+        tone: "warning",
+        onConfirm: async () => {
+          router.push("/dashboard/payments");
+        },
+      });
+      return;
+    }
+
+    const config = {
+      CONFIRMED: {
+        title: `Confirm booking ${booking.reference}?`,
+        description: `Confirm ${booking.service_name} on ${booking.date} at ${clock(booking.start_time)}. This updates the booking status and notifies the customer.`,
+        confirmLabel: "Confirm booking",
+        tone: "success" as ConfirmTone,
+      },
+      REJECTED: {
+        title: `Reject booking ${booking.reference}?`,
+        description: `Rejecting frees the slot for ${booking.service_name} on ${booking.date} and notifies the customer.`,
+        confirmLabel: "Reject booking",
+        tone: "danger" as ConfirmTone,
+      },
+      COMPLETED: {
+        title: `Mark ${booking.reference} completed?`,
+        description: `This marks ${booking.service_name} on ${booking.date} as completed and updates the customer's status.`,
+        confirmLabel: "Mark completed",
+        tone: "primary" as ConfirmTone,
+      },
+    }[status];
+
+    setConfirmState({
+      ...config,
+      onConfirm: async () => {
+        await api.updateBookingStatus(token, booking.id, status);
+        await load();
+      },
+    });
+  }
+
+  function promptCancelBooking(booking: Booking) {
+    if (!token) return;
+    setConfirmState({
+      title: `Cancel booking ${booking.reference}?`,
+      description: `Cancelling frees the ${booking.date} ${clock(booking.start_time)} slot and notifies the customer.`,
+      confirmLabel: "Cancel booking",
+      tone: "danger",
+      inputLabel: "Cancellation reason (optional)",
+      inputPlaceholder: "Let the customer know why this booking was cancelled",
+      onConfirm: async (reason) => {
+        await api.cancelBooking(token, booking.id, reason.trim());
+        await load();
+      },
+    });
+  }
+
+  async function executeConfirm(reason: string) {
+    if (!confirmState) return;
+    setConfirmPending(true);
+    setError("");
+    try {
+      await confirmState.onConfirm(reason);
+      setConfirmState(null);
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError
+          ? caught.message
+          : "The booking could not be updated.",
+      );
+      setConfirmState(null);
+    } finally {
+      setConfirmPending(false);
+    }
+  }
+
+  if (!provider || !token || bookings === null) {
     return <p className="text-sm text-slate-500">Loading bookings...</p>;
   }
 
   return (
     <div className="space-y-7">
-      {/* Page heading */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="text-sm font-medium text-blue-600">
             Manage appointments
           </p>
-
           <h1 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
             Bookings
           </h1>
-
           <p className="mt-2 text-sm text-slate-500">
-            Manage bookings for {currentProvider.name}.
+            Manage bookings for {provider.business_name}.
           </p>
         </div>
-
         <button
           type="button"
-          onClick={() => setShowModal(true)}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
+          onClick={openCreateModal}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 sm:w-auto"
         >
           <Plus size={18} />
           Create booking
         </button>
       </div>
 
-      {/* Search and filters */}
+      {error && (
+        <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+
       <div className="flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
           <Search
             size={18}
             className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
           />
-
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search customers, services or booking IDs..."
+            placeholder="Search reference, service, customer id, or notes..."
             className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm outline-none focus:border-blue-500"
           />
         </div>
-
         <select
           value={statusFilter}
           onChange={(event) => setStatusFilter(event.target.value)}
           className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500"
         >
           <option value="ALL">All statuses</option>
-          <option value="PENDING">Pending</option>
-          <option value="CONFIRMED">Confirmed</option>
-          <option value="COMPLETED">Completed</option>
-          <option value="CANCELLED">Cancelled</option>
-          <option value="REJECTED">Rejected</option>
+          {STATUSES.map((status) => (
+            <option key={status} value={status}>
+              {titleCase(status)}
+            </option>
+          ))}
         </select>
       </div>
 
-      {/* Bookings table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      {/* Mobile card list */}
+      <div className="space-y-4 md:hidden">
+        {filtered.map((booking) => (
+          <div
+            key={booking.id}
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs font-bold text-slate-900">
+                    {booking.reference}
+                  </span>
+                  <CopyButton value={booking.reference} />
+                </div>
+                <p className="mt-1.5 text-base font-bold text-slate-900">
+                  {booking.service_name}
+                </p>
+                <p className="text-xs text-slate-400">
+                  Customer #{booking.customer_id} · {booking.duration_minutes}{" "}
+                  min
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-sm font-bold text-slate-900">
+                  {money(booking.total_price, booking.currency)}
+                </p>
+                {Number(booking.deposit_required) > 0 && (
+                  <p className="text-[11px] text-slate-400">
+                    Dep {money(booking.deposit_required, booking.currency)}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+              <span className="inline-flex items-center gap-1">
+                <CalendarDays size={13} className="text-slate-400" />
+                {booking.date}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Clock size={13} className="text-slate-400" />
+                {clock(booking.start_time)} –{" "}
+                {endTime(booking.start_time, booking.duration_minutes)}
+              </span>
+            </div>
+
+            <div className="mt-3 flex flex-wrap gap-2">
+              <span
+                className={`rounded-full px-2.5 py-1 text-xs font-medium ${bookingStatusClass(booking.status)}`}
+              >
+                {titleCase(booking.status)}
+              </span>
+              <span
+                className={`rounded-full px-2.5 py-1 text-xs font-medium ${paymentStatusClass(booking.payment_status)}`}
+              >
+                {titleCase(booking.payment_status)}
+              </span>
+            </div>
+
+            {booking.expires_at && booking.status === "PENDING_PAYMENT" && (
+              <p className="mt-2 text-xs font-medium text-amber-700">
+                Deposit deadline: {formatWhen(booking.expires_at)}
+              </p>
+            )}
+
+            {booking.notes && (
+              <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                {booking.notes}
+              </p>
+            )}
+
+            <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+              {(booking.status === "PENDING_PAYMENT" ||
+                booking.status === "PENDING_CONFIRMATION") && (
+                <Link
+                  href={`/book/checkout/${encodeURIComponent(booking.reference)}`}
+                  className="inline-flex items-center gap-1 rounded-xl bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700"
+                >
+                  <CreditCard size={14} />
+                  Checkout
+                </Link>
+              )}
+              {booking.status === "PENDING_CONFIRMATION" && (
+                <button
+                  type="button"
+                  onClick={() => promptStatusChange(booking, "CONFIRMED")}
+                  className="inline-flex items-center gap-1 rounded-xl bg-green-50 px-3 py-2 text-xs font-semibold text-green-700"
+                >
+                  <Check size={14} />
+                  Confirm
+                </button>
+              )}
+              {(booking.status === "PENDING_PAYMENT" ||
+                booking.status === "PENDING_CONFIRMATION") && (
+                <button
+                  type="button"
+                  onClick={() => promptStatusChange(booking, "REJECTED")}
+                  className="inline-flex items-center gap-1 rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700"
+                >
+                  <X size={14} />
+                  Reject
+                </button>
+              )}
+              {booking.status === "CONFIRMED" && (
+                <button
+                  type="button"
+                  onClick={() => promptStatusChange(booking, "COMPLETED")}
+                  className="rounded-xl bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700"
+                >
+                  Complete
+                </button>
+              )}
+              {(booking.status === "PENDING_CONFIRMATION" ||
+                booking.status === "CONFIRMED") && (
+                <button
+                  type="button"
+                  onClick={() => openRescheduleModal(booking)}
+                  className="rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700"
+                >
+                  Reschedule
+                </button>
+              )}
+              {booking.status !== "CANCELLED" &&
+                booking.status !== "REJECTED" &&
+                booking.status !== "COMPLETED" && (
+                  <button
+                    type="button"
+                    onClick={() => promptCancelBooking(booking)}
+                    className="inline-flex items-center gap-1 rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700"
+                  >
+                    <Ban size={14} />
+                    Cancel
+                  </button>
+                )}
+              <a
+                href={api.bookingCalendarUrl(booking.reference)}
+                download={`${booking.reference}.ics`}
+                className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700"
+              >
+                <CalendarPlus size={14} />
+                .ics
+              </a>
+            </div>
+          </div>
+        ))}
+        {filtered.length === 0 && (
+          <div className="rounded-2xl border border-slate-200 bg-white px-5 py-12 text-center text-sm text-slate-500">
+            No bookings match your search.
+          </div>
+        )}
+      </div>
+
+      {/* Desktop table */}
+      <div className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:block">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1050px] text-left">
+          <table className="w-full min-w-[1060px] text-left">
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50/70 text-xs uppercase tracking-wide text-slate-400">
-                <th className="px-5 py-4 font-medium">Customer</th>
-
+                <th className="px-5 py-4 font-medium">Booking</th>
                 <th className="px-5 py-4 font-medium">Service</th>
-
                 <th className="px-5 py-4 font-medium">Appointment</th>
-
                 <th className="px-5 py-4 font-medium">Price</th>
-
-                <th className="px-5 py-4 font-medium">Booking status</th>
-
+                <th className="px-5 py-4 font-medium">Status</th>
                 <th className="px-5 py-4 font-medium">Payment</th>
-
                 <th className="px-5 py-4 font-medium">Actions</th>
               </tr>
             </thead>
-
             <tbody>
-              {filteredBookings.map((booking) => (
+              {filtered.map((booking) => (
                 <tr
                   key={booking.id}
-                  className="border-b border-slate-100 last:border-0"
+                  className="border-b border-slate-100 align-top last:border-0"
                 >
                   <td className="px-5 py-4">
-                    <p className="text-sm font-semibold text-slate-800">
-                      {booking.customerName}
+                    <div className="flex items-center gap-2">
+                      <p className="font-mono text-sm font-semibold text-slate-800">
+                        {booking.reference}
+                      </p>
+                      <CopyButton value={booking.reference} />
+                    </div>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Customer #{booking.customer_id}
                     </p>
-
-                    <p className="mt-1 text-xs text-slate-400">{booking.id}</p>
+                    {booking.notes && (
+                      <p className="mt-2 max-w-48 text-xs text-slate-500">
+                        {booking.notes}
+                      </p>
+                    )}
                   </td>
-
                   <td className="px-5 py-4">
                     <p className="text-sm text-slate-700">
-                      {booking.serviceName}
+                      {booking.service_name}
                     </p>
-
                     <p className="mt-1 text-xs text-slate-400">
-                      {booking.duration} minutes
+                      {booking.duration_minutes} minutes
                     </p>
                   </td>
-
                   <td className="px-5 py-4">
                     <div className="flex items-center gap-2 text-sm text-slate-700">
                       <CalendarDays size={15} className="text-slate-400" />
                       {booking.date}
                     </div>
-
                     <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
                       <Clock size={14} />
-                      {booking.startTime} – {booking.endTime}
+                      {clock(booking.start_time)} –{" "}
+                      {endTime(booking.start_time, booking.duration_minutes)}
                     </div>
                   </td>
-
                   <td className="px-5 py-4 text-sm font-semibold text-slate-800">
-                    N$ {booking.price.toFixed(2)}
+                    {money(booking.total_price, booking.currency)}
+                    {Number(booking.deposit_required) > 0 && (
+                      <p className="mt-1 text-xs font-medium text-slate-400">
+                        Deposit{" "}
+                        {money(booking.deposit_required, booking.currency)}
+                      </p>
+                    )}
                   </td>
-
                   <td className="px-5 py-4">
                     <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${getStatusStyle(
-                        booking.bookingStatus,
-                      )}`}
+                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${bookingStatusClass(booking.status)}`}
                     >
-                      {booking.bookingStatus}
+                      {titleCase(booking.status)}
+                    </span>
+                    {booking.expires_at &&
+                      booking.status === "PENDING_PAYMENT" && (
+                        <p className="mt-1.5 text-[11px] font-medium text-amber-700">
+                          Due {formatWhen(booking.expires_at)}
+                        </p>
+                      )}
+                  </td>
+                  <td className="px-5 py-4">
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${paymentStatusClass(booking.payment_status)}`}
+                    >
+                      {titleCase(booking.payment_status)}
                     </span>
                   </td>
-
-                  <td className="px-5 py-4">
-                    <select
-                      value={booking.paymentStatus}
-                      onChange={(event) =>
-                        updatePaymentStatus(
-                          booking.id,
-                          event.target.value as PaymentStatus,
-                        )
-                      }
-                      className="max-w-36 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700"
-                    >
-                      <option value="UNPAID">Unpaid</option>
-                      <option value="DEPOSIT_PAID">Deposit paid</option>
-                      <option value="PARTIALLY_PAID">Partially paid</option>
-                      <option value="PAID">Paid</option>
-                      <option value="REFUNDED">Refunded</option>
-                    </select>
-                  </td>
-
                   <td className="px-5 py-4">
                     <div className="flex flex-wrap gap-2">
-                      {booking.bookingStatus === "PENDING" && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateBookingStatus(booking.id, "CONFIRMED")
-                            }
-                            title="Confirm booking"
-                            className="rounded-lg bg-green-50 p-2 text-green-700 hover:bg-green-100"
-                          >
-                            <Check size={16} />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateBookingStatus(booking.id, "REJECTED")
-                            }
-                            title="Reject booking"
-                            className="rounded-lg bg-red-50 p-2 text-red-700 hover:bg-red-100"
-                          >
-                            <X size={16} />
-                          </button>
-                        </>
+                      {(booking.status === "PENDING_PAYMENT" ||
+                        booking.status === "PENDING_CONFIRMATION") && (
+                        <Link
+                          href={`/book/checkout/${encodeURIComponent(booking.reference)}`}
+                          title="Open customer checkout page"
+                          className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+                        >
+                          <CreditCard size={14} />
+                          Checkout
+                        </Link>
                       )}
-
-                      {booking.bookingStatus === "CONFIRMED" && (
-                        <>
+                      {booking.status === "PENDING_CONFIRMATION" && (
+                        <button
+                          type="button"
+                          title="Confirm booking"
+                          onClick={() =>
+                            promptStatusChange(booking, "CONFIRMED")
+                          }
+                          className="rounded-lg bg-green-50 p-2 text-green-700 transition hover:bg-green-100"
+                        >
+                          <Check size={16} />
+                        </button>
+                      )}
+                      {(booking.status === "PENDING_PAYMENT" ||
+                        booking.status === "PENDING_CONFIRMATION") && (
+                        <button
+                          type="button"
+                          title="Reject booking"
+                          onClick={() =>
+                            promptStatusChange(booking, "REJECTED")
+                          }
+                          className="rounded-lg bg-red-50 p-2 text-red-700 transition hover:bg-red-100"
+                        >
+                          <X size={16} />
+                        </button>
+                      )}
+                      {booking.status === "CONFIRMED" && (
+                        <button
+                          type="button"
+                          title="Mark completed"
+                          onClick={() =>
+                            promptStatusChange(booking, "COMPLETED")
+                          }
+                          className="rounded-lg bg-blue-50 px-2.5 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+                        >
+                          Complete
+                        </button>
+                      )}
+                      {booking.status !== "CANCELLED" &&
+                        booking.status !== "REJECTED" &&
+                        booking.status !== "COMPLETED" && (
                           <button
                             type="button"
-                            onClick={() =>
-                              updateBookingStatus(booking.id, "COMPLETED")
-                            }
-                            title="Mark as completed"
-                            className="rounded-lg bg-blue-50 p-2 text-blue-700 hover:bg-blue-100"
-                          >
-                            <Check size={16} />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateBookingStatus(booking.id, "CANCELLED")
-                            }
                             title="Cancel booking"
-                            className="rounded-lg bg-red-50 p-2 text-red-700 hover:bg-red-100"
+                            onClick={() => promptCancelBooking(booking)}
+                            className="rounded-lg bg-red-50 p-2 text-red-700 transition hover:bg-red-100"
                           >
                             <Ban size={16} />
                           </button>
-                        </>
+                        )}
+                      {(booking.status === "PENDING_CONFIRMATION" ||
+                        booking.status === "CONFIRMED") && (
+                        <button
+                          type="button"
+                          onClick={() => openRescheduleModal(booking)}
+                          className="rounded-lg bg-slate-100 px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-200"
+                        >
+                          Reschedule
+                        </button>
                       )}
+                      <a
+                        href={api.bookingCalendarUrl(booking.reference)}
+                        download={`${booking.reference}.ics`}
+                        title="Download calendar invite (.ics)"
+                        className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-200"
+                      >
+                        <CalendarPlus size={14} />
+                        .ics
+                      </a>
                     </div>
                   </td>
                 </tr>
               ))}
-
-              {filteredBookings.length === 0 && (
+              {filtered.length === 0 && (
                 <tr>
                   <td
                     colSpan={7}
@@ -575,226 +713,247 @@ export default function BookingsPage() {
         </div>
       </div>
 
-      {/* Create booking modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4">
-          <div className="my-auto w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between">
-              <div>
-                <h2 className="text-xl font-bold text-slate-900">
-                  Create booking
-                </h2>
-
-                <p className="mt-1 text-sm text-slate-500">
-                  Create an appointment for {currentProvider.name}.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  resetForm();
-                  setShowModal(false);
-                }}
-                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"
-                aria-label="Close booking form"
-              >
-                <X size={20} />
-              </button>
+      {/* Wide lively Create Booking Modal */}
+      <Modal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        title="Create booking"
+        subtitle={`Books a slot directly on the schedule for @${provider.username}.`}
+        icon={CalendarDays}
+        size="xl"
+      >
+        <form onSubmit={handleCreate} className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                First name *
+              </label>
+              <input
+                required
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                placeholder="Alex"
+                className={fieldClass}
+              />
             </div>
-
-            <form onSubmit={handleCreateBooking} className="mt-6 space-y-5">
-              {/* Customer name */}
-              <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
-                  Customer name
-                </label>
-
-                <input
-                  required
-                  value={customerName}
-                  onChange={(event) => setCustomerName(event.target.value)}
-                  placeholder="Enter customer name"
-                  className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
-                />
-              </div>
-
-              {/* Customer contact details */}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-2 block text-sm font-medium text-slate-700">
-                    Customer email
-                  </label>
-
-                  <input
-                    type="email"
-                    value={customerEmail}
-                    onChange={(event) => setCustomerEmail(event.target.value)}
-                    placeholder="customer@example.com"
-                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-sm font-medium text-slate-700">
-                    Customer phone
-                  </label>
-
-                  <input
-                    value={customerPhone}
-                    onChange={(event) => setCustomerPhone(event.target.value)}
-                    placeholder="Phone number"
-                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
-                  />
-                </div>
-              </div>
-
-              {/* Service selection */}
-              <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
-                  Service
-                </label>
-
-                <select
-                  required
-                  value={serviceId}
-                  onChange={(event) => handleServiceChange(event.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500"
-                >
-                  <option value="">Select a service</option>
-
-                  {providerServices.map((service) => (
-                    <option key={service.id} value={service.id}>
-                      {service.name}
-                    </option>
-                  ))}
-                </select>
-
-                {providerServices.length === 0 && (
-                  <p className="mt-2 text-xs text-amber-600">
-                    This provider has no active services. Add a service first.
-                  </p>
-                )}
-              </div>
-
-              {/* Appointment details */}
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div>
-                  <label className="mb-2 block text-sm font-medium text-slate-700">
-                    Date
-                  </label>
-
-                  <input
-                    required
-                    type="date"
-                    min={todayDate ?? undefined}
-                    value={resolvedDate}
-                    onChange={(event) => setDate(event.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-sm font-medium text-slate-700">
-                    Start time
-                  </label>
-
-                  <input
-                    required
-                    type="time"
-                    value={startTime}
-                    onChange={(event) => setStartTime(event.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-sm font-medium text-slate-700">
-                    Duration (minutes)
-                  </label>
-
-                  <input
-                    required
-                    type="number"
-                    min={5}
-                    step={5}
-                    value={duration}
-                    onChange={(event) =>
-                      setDuration(Number(event.target.value))
-                    }
-                    className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500"
-                  />
-                </div>
-              </div>
-
-              {/* Payment status */}
-              <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
-                  Payment status
-                </label>
-
-                <select
-                  value={paymentStatus}
-                  onChange={(event) =>
-                    setPaymentStatus(event.target.value as PaymentStatus)
-                  }
-                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500"
-                >
-                  <option value="UNPAID">Unpaid</option>
-                  <option value="DEPOSIT_PAID">Deposit paid</option>
-                  <option value="PARTIALLY_PAID">Partially paid</option>
-                  <option value="PAID">Paid</option>
-                </select>
-              </div>
-
-              {/* Price calculation */}
-              {selectedService && (
-                <div className="rounded-xl bg-slate-50 p-4">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-slate-500">
-                      Calculated booking price
-                    </span>
-
-                    <span className="text-lg font-bold text-slate-900">
-                      N$ {appointmentPrice.toFixed(2)}
-                    </span>
-                  </div>
-
-                  <p className="mt-1 text-xs text-slate-400">
-                    {selectedService.pricingType === "HOURLY"
-                      ? `N$ ${selectedService.price.toFixed(
-                          2,
-                        )} per hour × ${duration} minutes`
-                      : "Fixed service price; duration does not change the price."}
-                  </p>
-                </div>
-              )}
-
-              {/* Form actions */}
-              <div className="flex justify-end gap-3 border-t border-slate-100 pt-5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetForm();
-                    setShowModal(false);
-                  }}
-                  className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={!selectedService}
-                  className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  Create booking
-                </button>
-              </div>
-            </form>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                Last name *
+              </label>
+              <input
+                required
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+                placeholder="Smith"
+                className={fieldClass}
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                Email
+              </label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="alex@example.com"
+                className={fieldClass}
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                Phone
+              </label>
+              <input
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+264 ..."
+                className={fieldClass}
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="sm:col-span-2 lg:col-span-1">
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                Service *
+              </label>
+              <select
+                required
+                value={serviceId}
+                onChange={(event) => {
+                  setServiceId(event.target.value);
+                  const service = activeServices.find(
+                    (item) => String(item.id) === event.target.value,
+                  );
+                  if (service) setDuration(service.duration_minutes);
+                }}
+                className={fieldClass}
+              >
+                <option value="">Select a service</option>
+                {activeServices.map((service) => (
+                  <option key={service.id} value={service.id}>
+                    {service.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                Date *
+              </label>
+              <input
+                required
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className={fieldClass}
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                Start time *
+              </label>
+              <input
+                required
+                type="time"
+                value={startTime}
+                onChange={(e) => setStartTime(e.target.value)}
+                className={fieldClass}
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                Duration (min) *
+              </label>
+              <input
+                required
+                type="number"
+                min={5}
+                max={1440}
+                value={duration}
+                onChange={(e) => setDuration(Number(e.target.value))}
+                className={fieldClass}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-slate-700">
+              Notes
+            </label>
+            <textarea
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Optional session details or customer requests..."
+              className="w-full resize-none rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+            />
+          </div>
+
+          {createError && (
+            <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+              {createError}
+            </p>
+          )}
+
+          <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setShowCreate(false)}
+              className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={createPending || !selectedService}
+              className="rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              {createPending ? "Creating..." : "Create booking"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Lively Reschedule Modal */}
+      <Modal
+        open={rescheduleTarget !== null}
+        onClose={() => setRescheduleTarget(null)}
+        title={`Reschedule ${rescheduleTarget?.reference ?? ""}`}
+        subtitle={
+          rescheduleTarget
+            ? `${rescheduleTarget.service_name} · Currently ${rescheduleTarget.date} at ${clock(rescheduleTarget.start_time)}`
+            : ""
+        }
+        icon={CalendarClock}
+        size="md"
+      >
+        <form onSubmit={handleReschedule} className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                New date *
+              </label>
+              <input
+                type="date"
+                required
+                value={rescheduleDate}
+                onChange={(e) => setRescheduleDate(e.target.value)}
+                className={fieldClass}
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                New start time *
+              </label>
+              <input
+                type="time"
+                required
+                value={rescheduleTime}
+                onChange={(e) => setRescheduleTime(e.target.value)}
+                className={fieldClass}
+              />
+            </div>
+          </div>
+
+          {rescheduleError && (
+            <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+              {rescheduleError}
+            </p>
+          )}
+
+          <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setRescheduleTarget(null)}
+              className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={reschedulePending}
+              className="rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+            >
+              {reschedulePending ? "Saving..." : "Save new time"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={confirmState !== null}
+        title={confirmState?.title ?? ""}
+        description={confirmState?.description ?? ""}
+        confirmLabel={confirmState?.confirmLabel}
+        tone={confirmState?.tone}
+        inputLabel={confirmState?.inputLabel}
+        inputPlaceholder={confirmState?.inputPlaceholder}
+        pending={confirmPending}
+        onConfirm={executeConfirm}
+        onCancel={() => setConfirmState(null)}
+      />
     </div>
   );
 }

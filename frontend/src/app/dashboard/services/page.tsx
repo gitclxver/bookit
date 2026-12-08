@@ -1,152 +1,164 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  Plus,
-  Pencil,
-  Trash2,
-  Clock,
   Banknote,
-  X,
-  Search,
+  BriefcaseBusiness,
+  Clock,
+  Pencil,
+  Plus,
   Power,
+  Search,
 } from "lucide-react";
+import { api, ApiError } from "@/lib/api";
+import { money } from "@/lib/format";
+import { useAuth } from "@/components/dashboard/auth-provider";
+import ConfirmDialog from "@/components/ui/confirm-dialog";
+import Modal from "@/components/ui/modal";
+import type { Service } from "@/types/api";
 
-import type { PricingType, Service } from "@/types";
-import { initialServices } from "@/lib/mock-data";
-import { useLocalStorage } from "@/hooks/use-local-storage";
-import { useCurrentProvider } from "@/hooks/use-current-provider";
-
-const EMPTY_SERVICES: Service[] = [];
+const fieldClass =
+  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
 
 const blankForm = {
   name: "",
   description: "",
-  pricingType: "HOURLY" as PricingType,
-  price: 150,
-  duration: 60,
-  isActive: true,
+  pricing_type: "HOURLY" as "HOURLY" | "FIXED",
+  price: "150",
+  duration_minutes: 60,
+  is_active: true,
 };
 
 export default function ServicesPage() {
-  const { currentProvider, isLoaded: providerLoaded } = useCurrentProvider();
-
-  const [services, setServices, servicesLoaded] = useLocalStorage<Service[]>(
-    "bookit_services",
-    initialServices,
-  );
-
-  const [showModal, setShowModal] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const { token, provider } = useAuth();
+  const [services, setServices] = useState<Service[] | null>(null);
+  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-
+  const [showModal, setShowModal] = useState(false);
+  const [editing, setEditing] = useState<Service | null>(null);
   const [form, setForm] = useState(blankForm);
+  const [pending, setPending] = useState(false);
+  const [toggleTarget, setToggleTarget] = useState<Service | null>(null);
+  const [togglePending, setTogglePending] = useState(false);
 
-  const providerServices = useMemo(
-    () =>
-      services.filter((service) => service.providerId === currentProvider.id),
-    [services, currentProvider.id],
-  );
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    api
+      .services(token)
+      .then((next) => {
+        if (active) setServices(next);
+      })
+      .catch((caught) => {
+        if (!active) return;
+        setError(
+          caught instanceof ApiError
+            ? caught.message
+            : "Could not load services.",
+        );
+        setServices([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token]);
 
-  const filteredServices = providerServices.filter(
-    (service) =>
-      service.name.toLowerCase().includes(search.toLowerCase()) ||
-      service.description.toLowerCase().includes(search.toLowerCase()),
-  );
+  const filtered = useMemo(() => {
+    const term = search.toLowerCase();
+    return (services ?? []).filter(
+      (service) =>
+        service.name.toLowerCase().includes(term) ||
+        (service.description ?? "").toLowerCase().includes(term),
+    );
+  }, [services, search]);
 
-  function openCreateModal() {
-    setEditingId(null);
-    setForm({ ...blankForm });
+  function openCreate() {
+    setEditing(null);
+    setForm(blankForm);
+    setError("");
     setShowModal(true);
   }
 
-  function openEditModal(service: Service) {
-    setEditingId(service.id);
-
+  function openEdit(service: Service) {
+    setEditing(service);
     setForm({
       name: service.name,
-      description: service.description,
-      pricingType: service.pricingType,
-      price: service.price,
-      duration: service.duration,
-      isActive: service.isActive,
+      description: service.description ?? "",
+      pricing_type: service.pricing_type,
+      price: String(service.price),
+      duration_minutes: service.duration_minutes,
+      is_active: service.is_active,
     });
-
+    setError("");
     setShowModal(true);
   }
 
-  function handleSave(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!token) return;
+    setPending(true);
+    setError("");
 
-    if (!form.name.trim()) return;
+    const payload = {
+      name: form.name.trim(),
+      description: form.description.trim() || null,
+      pricing_type: form.pricing_type,
+      price: Number(form.price),
+      duration_minutes: Number(form.duration_minutes),
+      is_active: form.is_active,
+    };
 
-    if (form.duration < 5 || form.duration % 5 !== 0 || form.price <= 0) {
-      alert("Enter a valid price and a duration in 5-minute increments.");
-      return;
+    try {
+      if (editing) {
+        const updated = await api.updateService(token, editing.id, payload);
+        setServices((current) =>
+          (current ?? []).map((service) =>
+            service.id === updated.id ? updated : service,
+          ),
+        );
+      } else {
+        const created = await api.createService(token, payload);
+        setServices((current) => [...(current ?? []), created]);
+      }
+      setShowModal(false);
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Could not save the service.",
+      );
+    } finally {
+      setPending(false);
     }
+  }
 
-    if (editingId) {
-      setServices((previous) =>
-        previous.map((service) =>
-          service.id === editingId && service.providerId === currentProvider.id
-            ? {
-                ...service,
-                name: form.name.trim(),
-                description: form.description.trim(),
-                pricingType: form.pricingType,
-                price: form.price,
-                duration: form.duration,
-                isActive: form.isActive,
-              }
-            : service,
+  async function confirmToggleService() {
+    if (!token || !toggleTarget) return;
+    setTogglePending(true);
+    setError("");
+    try {
+      const updated = await api.updateService(token, toggleTarget.id, {
+        is_active: !toggleTarget.is_active,
+      });
+      setServices((current) =>
+        (current ?? []).map((item) =>
+          item.id === updated.id ? updated : item,
         ),
       );
-    } else {
-      const newService: Service = {
-        id: `SRV-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
-        providerId: currentProvider.id,
-        name: form.name.trim(),
-        description: form.description.trim(),
-        pricingType: form.pricingType,
-        price: form.price,
-        duration: form.duration,
-        isActive: form.isActive,
-      };
-
-      setServices((previous) => [...previous, newService]);
+      setToggleTarget(null);
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Could not update the service.",
+      );
+      setToggleTarget(null);
+    } finally {
+      setTogglePending(false);
     }
-
-    setShowModal(false);
-    setEditingId(null);
-    setForm({ ...blankForm });
   }
 
-  function deleteService(service: Service) {
-    const confirmed = window.confirm(
-      `Delete "${service.name}"? Existing bookings will not be deleted.`,
-    );
-
-    if (!confirmed) return;
-
-    setServices((previous) =>
-      previous.filter(
-        (item) =>
-          !(item.id === service.id && item.providerId === currentProvider.id),
-      ),
-    );
-  }
-
-  function toggleService(service: Service) {
-    setServices((previous) =>
-      previous.map((item) =>
-        item.id === service.id && item.providerId === currentProvider.id
-          ? { ...item, isActive: !item.isActive }
-          : item,
-      ),
-    );
-  }
-
-  if (!providerLoaded || !servicesLoaded) {
+  if (!provider || services === null) {
     return <p className="text-sm text-slate-500">Loading services...</p>;
   }
 
@@ -157,25 +169,28 @@ export default function ServicesPage() {
           <p className="text-sm font-medium text-blue-600">
             Manage what you offer
           </p>
-
           <h1 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
             Services
           </h1>
-
           <p className="mt-2 text-sm text-slate-500">
-            Manage the services offered by {currentProvider.name}.
+            Manage the services offered by {provider.business_name}.
           </p>
         </div>
-
         <button
           type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
+          onClick={openCreate}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 sm:w-auto"
         >
           <Plus size={18} />
           Add service
         </button>
       </div>
+
+      {error && !showModal && (
+        <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </p>
+      )}
 
       <div className="relative max-w-md">
         <Search
@@ -191,47 +206,34 @@ export default function ServicesPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-        {filteredServices.map((service) => (
+        {filtered.map((service) => (
           <div
             key={service.id}
-            className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:shadow-md"
+            className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:border-slate-300"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="truncate font-semibold text-slate-900">
                   {service.name}
                 </h2>
-
                 <span
                   className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
-                    service.isActive
+                    service.is_active
                       ? "bg-green-50 text-green-700"
                       : "bg-slate-100 text-slate-500"
                   }`}
                 >
-                  {service.isActive ? "Active" : "Inactive"}
+                  {service.is_active ? "Active" : "Inactive"}
                 </span>
               </div>
-
-              <div className="flex shrink-0 gap-1">
-                <button
-                  type="button"
-                  onClick={() => openEditModal(service)}
-                  title="Edit service"
-                  className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                >
-                  <Pencil size={17} />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => deleteService(service)}
-                  title="Delete service"
-                  className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                >
-                  <Trash2 size={17} />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => openEdit(service)}
+                title="Edit service"
+                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <Pencil size={17} />
+              </button>
             </div>
 
             <p className="mt-4 min-h-10 text-sm leading-6 text-slate-500">
@@ -241,45 +243,42 @@ export default function ServicesPage() {
             <div className="mt-5 flex flex-wrap gap-4 border-t border-slate-100 pt-5">
               <div className="flex items-center gap-2 text-sm text-slate-600">
                 <Clock size={16} className="text-slate-400" />
-                {service.duration} minutes
+                {service.duration_minutes} minutes
               </div>
-
               <div className="flex items-center gap-2 text-sm text-slate-600">
                 <Banknote size={16} className="text-slate-400" />
-                {service.pricingType === "HOURLY" ? "Hourly" : "Fixed"}
+                {service.pricing_type === "HOURLY" ? "Hourly" : "Fixed"}
               </div>
             </div>
 
             <div className="mt-5 flex items-end justify-between border-t border-slate-100 pt-5">
               <div>
                 <p className="text-xs text-slate-400">
-                  {service.pricingType === "HOURLY"
+                  {service.pricing_type === "HOURLY"
                     ? "Price per hour"
                     : "Fixed price"}
                 </p>
-
                 <p className="mt-1 text-xl font-bold text-slate-900">
-                  N$ {service.price.toFixed(2)}
+                  {money(service.price, provider.currency)}
                 </p>
               </div>
-
               <button
                 type="button"
-                onClick={() => toggleService(service)}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${
-                  service.isActive
+                onClick={() => setToggleTarget(service)}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                  service.is_active
                     ? "bg-slate-100 text-slate-600 hover:bg-slate-200"
                     : "bg-green-50 text-green-700 hover:bg-green-100"
                 }`}
               >
                 <Power size={14} />
-                {service.isActive ? "Deactivate" : "Activate"}
+                {service.is_active ? "Deactivate" : "Activate"}
               </button>
             </div>
           </div>
         ))}
 
-        {filteredServices.length === 0 && (
+        {filtered.length === 0 && (
           <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
             <p className="font-medium text-slate-700">No services found</p>
             <p className="mt-1 text-sm text-slate-500">
@@ -289,168 +288,174 @@ export default function ServicesPage() {
         )}
       </div>
 
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4">
-          <div className="my-auto w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between">
-              <div>
-                <h2 className="text-xl font-bold text-slate-900">
-                  {editingId ? "Edit service" : "Create service"}
-                </h2>
-
-                <p className="mt-1 text-sm text-slate-500">
-                  This service will belong to {currentProvider.name}.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowModal(false)}
-                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"
-              >
-                <X size={20} />
-              </button>
+      {/* Wide lively Create/Edit Service Modal */}
+      <Modal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        title={editing ? "Edit service" : "Create service"}
+        subtitle={`This service belongs to ${provider.business_name}.`}
+        icon={BriefcaseBusiness}
+        size="lg"
+      >
+        <form onSubmit={handleSave} className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                Service name *
+              </label>
+              <input
+                required
+                minLength={2}
+                value={form.name}
+                onChange={(event) =>
+                  setForm((prev) => ({ ...prev, name: event.target.value }))
+                }
+                placeholder="e.g. One-on-One Consultation"
+                className={fieldClass}
+              />
             </div>
 
-            <form onSubmit={handleSave} className="mt-6 space-y-5">
-              <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
-                  Service name
-                </label>
-                <input
-                  required
-                  value={form.name}
-                  onChange={(event) =>
-                    setForm((previous) => ({
-                      ...previous,
-                      name: event.target.value,
-                    }))
-                  }
-                  placeholder="e.g. Mathematics Tutoring"
-                  className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
-                />
-              </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                Pricing type
+              </label>
+              <select
+                value={form.pricing_type}
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    pricing_type: event.target.value as "HOURLY" | "FIXED",
+                  }))
+                }
+                className={fieldClass}
+              >
+                <option value="HOURLY">Hourly</option>
+                <option value="FIXED">Fixed price</option>
+              </select>
+            </div>
 
-              <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
-                  Description
-                </label>
-                <textarea
-                  rows={3}
-                  value={form.description}
-                  onChange={(event) =>
-                    setForm((previous) => ({
-                      ...previous,
-                      description: event.target.value,
-                    }))
-                  }
-                  placeholder="Describe what this service includes..."
-                  className="w-full resize-none rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
-                />
-              </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                Price ({provider.currency}) *
+              </label>
+              <input
+                required
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={form.price}
+                onChange={(event) =>
+                  setForm((prev) => ({ ...prev, price: event.target.value }))
+                }
+                className={fieldClass}
+              />
+            </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-2 block text-sm font-medium text-slate-700">
-                    Pricing type
-                  </label>
-                  <select
-                    value={form.pricingType}
-                    onChange={(event) =>
-                      setForm((previous) => ({
-                        ...previous,
-                        pricingType: event.target.value as PricingType,
-                      }))
-                    }
-                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500"
-                  >
-                    <option value="HOURLY">Hourly</option>
-                    <option value="FIXED">Fixed price</option>
-                  </select>
-                </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                Default duration (minutes) *
+              </label>
+              <input
+                required
+                type="number"
+                min={5}
+                max={1440}
+                value={form.duration_minutes}
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    duration_minutes: Number(event.target.value),
+                  }))
+                }
+                className={fieldClass}
+              />
+            </div>
 
-                <div>
-                  <label className="mb-2 block text-sm font-medium text-slate-700">
-                    Price (N$)
-                  </label>
-                  <input
-                    required
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    value={form.price}
-                    onChange={(event) =>
-                      setForm((previous) => ({
-                        ...previous,
-                        price: Number(event.target.value),
-                      }))
-                    }
-                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
-                  Default appointment duration
-                </label>
-                <input
-                  required
-                  type="number"
-                  min="5"
-                  step="5"
-                  value={form.duration}
-                  onChange={(event) =>
-                    setForm((previous) => ({
-                      ...previous,
-                      duration: Number(event.target.value),
-                    }))
-                  }
-                  className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
-                />
-                <p className="mt-1 text-xs text-slate-400">
-                  Use increments of five minutes. This is the default duration
-                  when a customer books this service.
-                </p>
-              </div>
-
-              <label className="flex items-center gap-3 rounded-xl bg-slate-50 p-4">
+            <div className="flex items-end">
+              <label className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
                 <input
                   type="checkbox"
-                  checked={form.isActive}
+                  checked={form.is_active}
                   onChange={(event) =>
-                    setForm((previous) => ({
-                      ...previous,
-                      isActive: event.target.checked,
+                    setForm((prev) => ({
+                      ...prev,
+                      is_active: event.target.checked,
                     }))
                   }
                   className="h-4 w-4 accent-blue-600"
                 />
-                <span className="text-sm text-slate-700">
-                  Make this service active and available for bookings
+                <span className="text-sm font-medium text-slate-700">
+                  Active &amp; bookable
                 </span>
               </label>
+            </div>
 
-              <div className="flex justify-end gap-3 border-t border-slate-100 pt-5">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="submit"
-                  className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
-                >
-                  {editingId ? "Save changes" : "Create service"}
-                </button>
-              </div>
-            </form>
+            <div className="sm:col-span-2">
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                Description
+              </label>
+              <textarea
+                rows={3}
+                value={form.description}
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    description: event.target.value,
+                  }))
+                }
+                placeholder="Describe what customers get during this session..."
+                className="w-full resize-none rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          {error && showModal && (
+            <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+              {error}
+            </p>
+          )}
+
+          <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setShowModal(false)}
+              className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={pending}
+              className="rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+            >
+              {pending
+                ? "Saving..."
+                : editing
+                  ? "Save changes"
+                  : "Create service"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={toggleTarget !== null}
+        title={
+          toggleTarget?.is_active
+            ? `Deactivate "${toggleTarget.name}"?`
+            : `Activate "${toggleTarget?.name ?? ""}"?`
+        }
+        description={
+          toggleTarget?.is_active
+            ? "Customers will no longer see this service when creating new bookings."
+            : "This service will become visible and bookable on your public booking page."
+        }
+        confirmLabel={toggleTarget?.is_active ? "Deactivate" : "Activate"}
+        tone={toggleTarget?.is_active ? "warning" : "success"}
+        pending={togglePending}
+        onConfirm={confirmToggleService}
+        onCancel={() => setToggleTarget(null)}
+      />
     </div>
   );
 }

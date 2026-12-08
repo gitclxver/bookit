@@ -10,29 +10,20 @@ import {
   Settings,
   X,
   CalendarCheck,
+  Wallet,
+  ScrollText,
+  LogOut,
+  ExternalLink,
 } from "lucide-react";
+import { useAuth } from "@/components/dashboard/auth-provider";
 
 const navigation = [
-  {
-    label: "Overview",
-    href: "/dashboard",
-    icon: LayoutDashboard,
-  },
-  {
-    label: "Bookings",
-    href: "/dashboard/bookings",
-    icon: CalendarDays,
-  },
-  {
-    label: "Services",
-    href: "/dashboard/services",
-    icon: BriefcaseBusiness,
-  },
-  {
-    label: "Availability",
-    href: "/dashboard/availability",
-    icon: Clock3,
-  },
+  { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
+  { label: "Bookings", href: "/dashboard/bookings", icon: CalendarDays },
+  { label: "Services", href: "/dashboard/services", icon: BriefcaseBusiness },
+  { label: "Availability", href: "/dashboard/availability", icon: Clock3 },
+  { label: "Payments", href: "/dashboard/payments", icon: Wallet },
+  { label: "Audit log", href: "/dashboard/audit", icon: ScrollText },
 ];
 
 interface SidebarProps {
@@ -42,6 +33,9 @@ interface SidebarProps {
 
 export default function Sidebar({ open, onClose }: SidebarProps) {
   const pathname = usePathname();
+  const { provider, logout } = useAuth();
+
+  const settingsActive = pathname.startsWith("/dashboard/settings");
 
   return (
     <>
@@ -68,7 +62,6 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white">
               <CalendarCheck size={21} />
             </div>
-
             <span className="text-xl font-bold tracking-tight text-slate-900">
               BookIt
             </span>
@@ -84,7 +77,7 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
           </button>
         </div>
 
-        <div className="flex-1 px-4 py-7">
+        <div className="flex-1 overflow-y-auto px-4 py-7">
           <p className="mb-4 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
             Workspace
           </p>
@@ -92,7 +85,6 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
           <nav className="space-y-1">
             {navigation.map((item) => {
               const Icon = item.icon;
-
               const active =
                 item.href === "/dashboard"
                   ? pathname === "/dashboard"
@@ -121,17 +113,50 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
           <Link
             href="/dashboard/settings"
             onClick={onClose}
-            className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-slate-600 hover:bg-slate-50"
+            className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium ${
+              settingsActive
+                ? "bg-blue-50 text-blue-700"
+                : "text-slate-600 hover:bg-slate-50"
+            }`}
           >
             <Settings size={19} />
             Settings
           </Link>
 
           <div className="mt-4 rounded-xl bg-slate-50 p-3">
-            <p className="text-sm font-semibold text-slate-800">
-              BookIt Starter
+            <p className="truncate text-sm font-semibold text-slate-800">
+              {provider?.business_name}
             </p>
-            <p className="mt-1 text-xs text-slate-500">Provider workspace</p>
+            <p className="mt-1 truncate text-xs text-slate-500">
+              @{provider?.username}
+            </p>
+            {provider?.username && (
+              <Link
+                href={`/book/${provider.username}`}
+                onClick={onClose}
+                className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700"
+              >
+                Public booking page
+                <ExternalLink size={12} />
+              </Link>
+            )}
+            <div className="mt-3 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={logout}
+                className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 hover:text-slate-900"
+              >
+                <LogOut size={14} />
+                Sign out
+              </button>
+              <Link
+                href="/profile"
+                onClick={onClose}
+                className="text-xs font-medium text-slate-500 hover:text-slate-800"
+              >
+                Customer view
+              </Link>
+            </div>
           </div>
         </div>
       </aside>

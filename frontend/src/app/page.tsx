@@ -8,7 +8,9 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 import { GeistSans } from "geist/font/sans";
+import { warmUpBackend } from "@/lib/server-warmup";
 import {
   ArrowRight,
   Bell,
@@ -163,6 +165,31 @@ const SOON_STYLES = {
   dark: "bg-[#101828] text-white hover:bg-[#26354d]",
   light: "bg-white text-[#101828] hover:bg-[#edf3ff]",
 };
+
+function ActionLink({
+  href,
+  label,
+  tone = "blue",
+  className = "",
+}: {
+  href: string;
+  label: string;
+  tone?: keyof typeof SOON_STYLES;
+  className?: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className={`group inline-flex items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-semibold transition duration-300 hover:-translate-y-0.5 ${SOON_STYLES[tone]} ${className}`}
+    >
+      {label}
+      <ArrowRight
+        size={16}
+        className="transition-transform duration-300 group-hover:translate-x-1"
+      />
+    </Link>
+  );
+}
 
 function ComingSoon({
   tone = "blue",
@@ -839,6 +866,10 @@ function PaymentsSection() {
 export default function HomePage() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  useEffect(() => {
+    void warmUpBackend();
+  }, []);
+
   return (
     <main
       className={`${GeistSans.className} min-h-screen overflow-x-hidden bg-white text-[#101828] antialiased selection:bg-[#dce9ff] selection:text-[#1749a8]`}
@@ -920,10 +951,19 @@ export default function HomePage() {
             ))}
           </div>
           <div className="flex items-center gap-2">
+            {/* TOGGLE COMING SOON <-> LIVE ROUTES: Swap comments below to switch header CTA */}
             <ComingSoon
               tone="dark"
               className="hidden !px-5 !py-2.5 text-[13px] md:inline-flex"
             />
+            {/*
+            <ActionLink
+              href="/dashboard"
+              label="Provider portal"
+              tone="dark"
+              className="hidden !px-5 !py-2.5 text-[13px] md:inline-flex"
+            />
+            */}
             <button
               onClick={() => setMobileOpen((v) => !v)}
               aria-label="Toggle navigation"
@@ -950,7 +990,16 @@ export default function HomePage() {
                 {label}
               </a>
             ))}
+            {/* TOGGLE COMING SOON <-> LIVE ROUTES: Swap comments below for mobile nav CTA */}
             <ComingSoon tone="dark" className="mt-2 w-full" />
+            {/*
+            <ActionLink
+              href="/dashboard"
+              label="Provider portal"
+              tone="dark"
+              className="mt-2 w-full"
+            />
+            */}
           </div>
         )}
       </header>
@@ -971,8 +1020,22 @@ export default function HomePage() {
               Bookit makes it easier for people to find the services they need
               and for service providers to manage the time they have.
             </p>
-            <div className="mt-8">
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              {/* TOGGLE COMING SOON <-> LIVE ROUTES: Swap comments below to switch hero CTAs */}
+              <ActionLink
+                href="/book"
+                label="Book a service"
+                className="w-full sm:w-auto"
+              />
+              <Link
+                href="/profile"
+                className="inline-flex w-full items-center justify-center rounded-full border border-[#dfe5ee] bg-white px-6 py-3.5 text-sm font-semibold text-[#101828] transition hover:border-[#3978f6] hover:text-[#3978f6] sm:w-auto"
+              >
+                My profile
+              </Link>
+              {/*
               <ComingSoon className="w-full sm:w-auto" />
+              */}
             </div>
             <div className="mt-10 flex items-center gap-5 border-t border-[#edf0f5] pt-6">
               <div className="flex -space-x-2">
@@ -1193,7 +1256,16 @@ export default function HomePage() {
                 </div>
               ))}
             </div>
+            {/* TOGGLE COMING SOON <-> LIVE ROUTES: Swap comments below for provider section CTA */}
+            <ActionLink
+              href="/dashboard"
+              label="Open provider portal"
+              tone="dark"
+              className="mt-9 w-full sm:w-auto"
+            />
+            {/*
             <ComingSoon tone="dark" className="mt-9 w-full sm:w-auto" />
+            */}
             <p className="mt-3 text-xs text-[#98a2b3]">
               Questions? Text{" "}
               <a
@@ -1295,7 +1367,24 @@ export default function HomePage() {
             little closer together.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-4">
+            {/* TOGGLE COMING SOON <-> LIVE ROUTES: Swap comments below to switch bottom CTA */}
             <ComingSoon tone="light" className="w-full sm:w-auto" />
+            {/*
+            <div className="flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
+              <ActionLink
+                href="/book"
+                label="Book a service"
+                tone="light"
+                className="w-full sm:w-auto"
+              />
+              <ActionLink
+                href="/dashboard"
+                label="Open provider portal"
+                tone="blue"
+                className="w-full sm:w-auto"
+              />
+            </div>
+            */}
             <a
               href={PHONE_HREF}
               className="group inline-flex items-center gap-2 text-sm font-semibold text-[#c1c9d5] transition hover:text-white"
@@ -1317,12 +1406,16 @@ export default function HomePage() {
             © 2026 Bookit. Make time for what matters.
           </p>
           <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs font-medium text-[#667085]">
-            <a href="#how-it-works" className="transition hover:text-[#3978f6]">
-              How it works
-            </a>
-            <a href="#booking" className="transition hover:text-[#3978f6]">
-              Try the demo
-            </a>
+            {/* TOGGLE COMING SOON <-> LIVE ROUTES: Comment/uncomment footer links below */}
+            <Link href="/book" className="transition hover:text-[#3978f6]">
+              Book a service
+            </Link>
+            <Link href="/profile" className="transition hover:text-[#3978f6]">
+              Customer profile
+            </Link>
+            <Link href="/dashboard" className="transition hover:text-[#3978f6]">
+              Provider portal
+            </Link>
             <a href={PHONE_HREF} className="transition hover:text-[#3978f6]">
               Contact: {PHONE}
             </a>

@@ -1,26 +1,23 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Menu,
   Bell,
-  ChevronDown,
-  Check,
-  CalendarClock,
-  Clock,
   CheckCheck,
+  ChevronRight,
+  CreditCard,
+  CalendarClock,
 } from "lucide-react";
-
-import { useCurrentProvider } from "@/hooks/use-current-provider";
-import { useLocalStorage } from "@/hooks/use-local-storage";
-import { initialBookings } from "@/lib/mock-data";
-import type { Booking } from "@/types";
+import { api } from "@/lib/api";
+import { formatWhen } from "@/lib/format";
+import { useAuth } from "@/components/dashboard/auth-provider";
+import type { Notification } from "@/types/api";
 
 interface HeaderProps {
   onMenuClick: () => void;
 }
-
-const EMPTY_IDS: string[] = [];
 
 function getInitials(name: string) {
   return name
@@ -32,96 +29,91 @@ function getInitials(name: string) {
     .toUpperCase();
 }
 
-function getTodayString() {
-  const d = new Date();
-  return [
-    d.getFullYear(),
-    String(d.getMonth() + 1).padStart(2, "0"),
-    String(d.getDate()).padStart(2, "0"),
-  ].join("-");
-}
-
-const subscribe = () => () => {};
-
-function useTodayString(): string | null {
-  return useSyncExternalStore(
-    subscribe,
-    () => getTodayString(),
-    () => null,
-  );
+function notificationDestination(notification: Notification): string {
+  const text = `${notification.title} ${notification.message}`;
+  if (
+    notification.notification_type === "PAYMENT" ||
+    /\b(payment|deposit|refund|wallet|eft|easywallet|ewallet)\b/i.test(text)
+  ) {
+    return "/dashboard/payments";
+  }
+  if (/\b(availability|schedule|hours|exception)\b/i.test(text)) {
+    return "/dashboard/availability";
+  }
+  if (/\b(service|pricing)\b/i.test(text)) {
+    return "/dashboard/services";
+  }
+  if (/\b(settings|verify|email|profile|rules|account)\b/i.test(text)) {
+    return "/dashboard/settings";
+  }
+  return "/dashboard/bookings";
 }
 
 export default function Header({ onMenuClick }: HeaderProps) {
-  const [showProviders, setShowProviders] = useState(false);
-  const [showNotifications, setShowNotifications] = useState(false);
+  const router = useRouter();
+  const { token, provider } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
 
-  const {
-    providers,
-    currentProvider,
-    setCurrentProvider,
-    isLoaded: providerLoaded,
-  } = useCurrentProvider();
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    api
+      .notifications(token)
+      .then((items) => {
+        if (active) setNotifications(items);
+      })
+      .catch(() => {
+        if (active) setNotifications([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token]);
 
-  const [bookings] = useLocalStorage<Booking[]>(
-    "bookit_bookings",
-    initialBookings,
-  );
+  const unreadCount = notifications.filter((item) => !item.is_read).length;
 
-  const [readIds, setReadIds] = useLocalStorage<string[]>(
-    "bookit_read_notifications",
-    EMPTY_IDS,
-  );
+  async function markAsRead(id: number) {
+    if (!token) return;
+    setNotifications((current) =>
+      current.map((item) =>
+        item.id === id ? { ...item, is_read: true } : item,
+      ),
+    );
+    try {
+      await api.markNotificationRead(token, id);
+    } catch {
+      setNotifications((current) =>
+        current.map((item) =>
+          item.id === id ? { ...item, is_read: false } : item,
+        ),
+      );
+    }
+  }
 
-  const todayString = useTodayString();
+  function handleNotificationClick(notification: Notification) {
+    if (!notification.is_read) {
+      void markAsRead(notification.id);
+    }
+    setOpen(false);
+    router.push(notificationDestination(notification));
+  }
 
-  const providerBookings = bookings.filter(
-    (booking) => booking.providerId === currentProvider.id,
-  );
-
-  const notifications = todayString
-    ? providerBookings
-        .filter((booking) => {
-          if (booking.bookingStatus === "PENDING") return true;
-
-          return (
-            booking.bookingStatus === "CONFIRMED" && booking.date >= todayString
-          );
-        })
-        .sort((a, b) =>
-          `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`),
-        )
-        .map((booking) => ({
-          id: `${booking.id}-${booking.bookingStatus}`,
-          booking,
-          title:
-            booking.bookingStatus === "PENDING"
-              ? "Booking requires confirmation"
-              : "Upcoming appointment",
-          description: `${booking.customerName} · ${booking.serviceName}`,
-        }))
-    : [];
-
-  const unreadCount = notifications.filter(
-    (notification) => !readIds.includes(notification.id),
-  ).length;
-
-  function markAsRead(id: string) {
-    setReadIds((previous) =>
-      previous.includes(id) ? previous : [...previous, id],
+  async function markAllAsRead() {
+    if (!token) return;
+    const unread = notifications.filter((item) => !item.is_read);
+    setNotifications((current) =>
+      current.map((item) => ({ ...item, is_read: true })),
+    );
+    await Promise.all(
+      unread.map((item) =>
+        api.markNotificationRead(token, item.id).catch(() => null),
+      ),
     );
   }
 
-  function markAllAsRead() {
-    setReadIds((previous) => [
-      ...new Set([
-        ...previous,
-        ...notifications.map((notification) => notification.id),
-      ]),
-    ]);
-  }
-
   return (
-    <header className="sticky top-0 z-30 flex h-20 items-center justify-between border-b border-slate-200 bg-white/95 px-5 backdrop-blur sm:px-8">
+    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:h-20 sm:px-8">
       <div className="flex items-center gap-4">
         <button
           type="button"
@@ -143,28 +135,23 @@ export default function Header({ onMenuClick }: HeaderProps) {
       </div>
 
       <div className="flex items-center gap-3 sm:gap-5">
-        {/* Notifications */}
         <div className="relative">
           <button
             type="button"
-            onClick={() => {
-              setShowNotifications(!showNotifications);
-              setShowProviders(false);
-            }}
+            onClick={() => setOpen((value) => !value)}
             aria-label="Notifications"
             className="relative rounded-xl p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
           >
             <Bell size={21} />
-
-            {todayString !== null && unreadCount > 0 && (
+            {unreadCount > 0 && (
               <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-semibold text-white">
                 {unreadCount > 9 ? "9+" : unreadCount}
               </span>
             )}
           </button>
 
-          {showNotifications && (
-            <div className="absolute right-0 top-12 z-50 w-[min(360px,calc(100vw-32px))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+          {open && (
+            <div className="absolute right-0 top-12 z-50 w-[min(380px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
               <div className="flex items-center justify-between border-b border-slate-100 px-4 py-4">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900">
@@ -174,7 +161,6 @@ export default function Header({ onMenuClick }: HeaderProps) {
                     {unreadCount} unread
                   </p>
                 </div>
-
                 <button
                   type="button"
                   onClick={markAllAsRead}
@@ -194,148 +180,63 @@ export default function Header({ onMenuClick }: HeaderProps) {
                       You&apos;re all caught up
                     </p>
                     <p className="mt-1 text-xs text-slate-500">
-                      New booking activity will appear here.
+                      Booking and payment activity will appear here.
                     </p>
                   </div>
                 ) : (
-                  notifications.map((notification) => {
-                    const isRead = readIds.includes(notification.id);
-
-                    return (
-                      <button
-                        type="button"
-                        key={notification.id}
-                        onClick={() => markAsRead(notification.id)}
-                        className={`flex w-full gap-3 border-b border-slate-100 px-4 py-4 text-left transition hover:bg-slate-50 ${
-                          isRead ? "bg-white" : "bg-blue-50/60"
-                        }`}
-                      >
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700">
-                          {notification.booking.bookingStatus === "PENDING" ? (
-                            <Clock size={17} />
-                          ) : (
-                            <CalendarClock size={17} />
-                          )}
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold text-slate-800">
-                            {notification.title}
-                          </p>
-                          <p className="mt-1 truncate text-xs text-slate-500">
-                            {notification.description}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-400">
-                            {notification.booking.date} at{" "}
-                            {notification.booking.startTime}
-                          </p>
-                        </div>
-
-                        {!isRead && (
-                          <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-blue-600" />
+                  notifications.map((notification) => (
+                    <button
+                      type="button"
+                      key={notification.id}
+                      onClick={() => handleNotificationClick(notification)}
+                      className={`flex w-full items-start gap-3 border-b border-slate-100 px-4 py-4 text-left transition hover:bg-slate-50 ${
+                        notification.is_read ? "bg-white" : "bg-blue-50/60"
+                      }`}
+                    >
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700">
+                        {notification.notification_type === "PAYMENT" ? (
+                          <CreditCard size={17} />
+                        ) : (
+                          <CalendarClock size={17} />
                         )}
-                      </button>
-                    );
-                  })
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-slate-800">
+                          {notification.title}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {notification.message}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-400">
+                          {formatWhen(notification.created_at)}
+                        </p>
+                      </div>
+                      <div className="mt-1 flex shrink-0 items-center gap-1.5">
+                        {!notification.is_read && (
+                          <span className="h-2 w-2 rounded-full bg-blue-600" />
+                        )}
+                        <ChevronRight size={15} className="text-slate-300" />
+                      </div>
+                    </button>
+                  ))
                 )}
-              </div>
-
-              <div className="border-t border-slate-100 px-4 py-3">
-                <p className="text-center text-xs text-slate-400">
-                  {providerLoaded
-                    ? `Showing activity for ${currentProvider.name}`
-                    : "Showing activity"}
-                </p>
               </div>
             </div>
           )}
         </div>
 
-        {/* Provider selector */}
-        <div className="relative border-l border-slate-200 pl-3 sm:pl-5">
-          {providerLoaded ? (
-            <button
-              type="button"
-              onClick={() => {
-                setShowProviders(!showProviders);
-                setShowNotifications(false);
-              }}
-              className="flex items-center gap-2 rounded-xl p-1.5 text-left hover:bg-slate-50 sm:gap-3"
-            >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700">
-                {getInitials(currentProvider.name)}
-              </div>
-
-              <div className="hidden min-w-0 sm:block">
-                <p className="max-w-40 truncate text-sm font-semibold text-slate-800">
-                  {currentProvider.name}
-                </p>
-                <p className="max-w-40 truncate text-xs text-slate-500">
-                  @{currentProvider.username}
-                </p>
-              </div>
-
-              <ChevronDown
-                size={16}
-                className="hidden text-slate-400 sm:block"
-              />
-            </button>
-          ) : (
-            <div className="flex items-center gap-2 rounded-xl p-1.5 sm:gap-3">
-              <div className="h-10 w-10 shrink-0 rounded-full bg-slate-200" />
-              <div className="hidden min-w-0 sm:block">
-                <div className="h-4 w-24 rounded bg-slate-200" />
-                <div className="mt-1 h-3 w-16 rounded bg-slate-200" />
-              </div>
-            </div>
-          )}
-
-          {providerLoaded && showProviders && (
-            <div className="absolute right-0 top-14 z-50 w-72 overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
-              <div className="px-3 py-2">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                  Switch workspace
-                </p>
-              </div>
-
-              {providers
-                .filter((provider) => provider.isActive)
-                .map((provider) => {
-                  const selected = provider.id === currentProvider.id;
-
-                  return (
-                    <button
-                      type="button"
-                      key={provider.id}
-                      onClick={() => {
-                        setCurrentProvider(provider.id);
-                        setShowProviders(false);
-                      }}
-                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left hover:bg-slate-50 ${
-                        selected ? "bg-blue-50" : ""
-                      }`}
-                    >
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700">
-                        {getInitials(provider.name)}
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-slate-800">
-                          {provider.name}
-                        </p>
-                        <p className="truncate text-xs text-slate-500">
-                          @{provider.username}
-                        </p>
-                      </div>
-
-                      {selected && (
-                        <Check size={17} className="text-blue-600" />
-                      )}
-                    </button>
-                  );
-                })}
-            </div>
-          )}
+        <div className="flex items-center gap-3 border-l border-slate-200 pl-3 sm:pl-5">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700">
+            {getInitials(provider?.business_name ?? "BookIt")}
+          </div>
+          <div className="hidden min-w-0 sm:block">
+            <p className="max-w-40 truncate text-sm font-semibold text-slate-800">
+              {provider?.business_name}
+            </p>
+            <p className="max-w-40 truncate text-xs text-slate-500">
+              @{provider?.username}
+            </p>
+          </div>
         </div>
       </div>
     </header>
