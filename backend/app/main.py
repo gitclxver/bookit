@@ -10,7 +10,7 @@ from app.routes import auth, providers, services, availability, bookings, paymen
 from app.routes import configuration, operations, notifications, calendar, audit
 
 app = FastAPI(title="BookIt API", description="Multi-provider service booking platform API", version="1.1.0")
-origins = [item.strip().rstrip("/") for item in os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",") if item.strip()]
+origins = [item.strip().rstrip("/") for item in os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000,https://api-bookit.vercel.app,").split(",") if item.strip()]
 for extra_origin_var in ("APP_URL", "FRONTEND_URL"):
     extra_origin = os.getenv(extra_origin_var, "").strip().rstrip("/")
     if extra_origin and extra_origin not in origins:
