@@ -1,0 +1,225 @@
+from datetime import datetime, date, time
+from decimal import Decimal
+from sqlalchemy import (
+    Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, Time,
+    UniqueConstraint, CheckConstraint, func
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from app.database import Base
+
+
+class Provider(Base):
+    __tablename__ = "providers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    business_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    username: Mapped[str] = mapped_column(String(30), unique=True, index=True, nullable=False)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    phone: Mapped[str | None] = mapped_column(String(40))
+    description: Mapped[str | None] = mapped_column(Text)
+    location: Mapped[str | None] = mapped_column(String(180))
+    timezone: Mapped[str] = mapped_column(String(64), default="Africa/Windhoek", nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), default="NAD", nullable=False)
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    services = relationship("Service", back_populates="provider", cascade="all, delete-orphan")
+    availability = relationship("AvailabilityWindow", back_populates="provider", cascade="all, delete-orphan")
+    rules = relationship("BookingRule", back_populates="provider", uselist=False, cascade="all, delete-orphan")
+    payment_methods = relationship("PaymentMethod", back_populates="provider", cascade="all, delete-orphan")
+
+
+class Customer(Base):
+    __tablename__ = "customers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    first_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    last_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    email: Mapped[str | None] = mapped_column(String(255), index=True)
+    phone: Mapped[str | None] = mapped_column(String(40), index=True)
+    password_hash: Mapped[str | None] = mapped_column(String(255))
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Service(Base):
+    __tablename__ = "services"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider_id: Mapped[int] = mapped_column(ForeignKey("providers.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    pricing_type: Mapped[str] = mapped_column(String(10), nullable=False)  # FIXED or HOURLY
+    price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    duration_minutes: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    provider = relationship("Provider", back_populates="services")
+
+    __table_args__ = (
+        CheckConstraint("pricing_type IN ('FIXED', 'HOURLY')", name="ck_service_pricing_type"),
+        CheckConstraint("price > 0", name="ck_service_price_positive"),
+        CheckConstraint("duration_minutes > 0", name="ck_service_duration_positive"),
+    )
+
+
+class AvailabilityWindow(Base):
+    __tablename__ = "availability"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider_id: Mapped[int] = mapped_column(ForeignKey("providers.id", ondelete="CASCADE"), index=True)
+    weekday: Mapped[int] = mapped_column(Integer, nullable=False)  # Monday=0 ... Sunday=6
+    start_time: Mapped[time] = mapped_column(Time, nullable=False)
+    end_time: Mapped[time] = mapped_column(Time, nullable=False)
+
+    provider = relationship("Provider", back_populates="availability")
+
+    __table_args__ = (
+        CheckConstraint("weekday BETWEEN 0 AND 6", name="ck_availability_weekday"),
+        CheckConstraint("start_time < end_time", name="ck_availability_time_order"),
+    )
+
+
+class AvailabilityException(Base):
+    __tablename__ = "availability_exceptions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider_id: Mapped[int] = mapped_column(ForeignKey("providers.id", ondelete="CASCADE"), index=True)
+    exception_date: Mapped[date] = mapped_column(Date, nullable=False)
+    is_closed: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    start_time: Mapped[time | None] = mapped_column(Time)
+    end_time: Mapped[time | None] = mapped_column(Time)
+    note: Mapped[str | None] = mapped_column(String(255))
+
+
+class BookingRule(Base):
+    __tablename__ = "booking_rules"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider_id: Mapped[int] = mapped_column(ForeignKey("providers.id", ondelete="CASCADE"), unique=True)
+    deposit_percent: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    min_notice_hours: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
+    max_advance_days: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
+    payment_window_minutes: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
+    cancellation_notice_hours: Mapped[int] = mapped_column(Integer, default=24, nullable=False)
+
+    provider = relationship("Provider", back_populates="rules")
+
+    __table_args__ = (
+        CheckConstraint("deposit_percent BETWEEN 0 AND 100", name="ck_rules_deposit"),
+        CheckConstraint("min_notice_hours >= 0", name="ck_rules_min_notice"),
+        CheckConstraint("max_advance_days > 0", name="ck_rules_advance"),
+        CheckConstraint("payment_window_minutes > 0", name="ck_rules_payment_window"),
+    )
+
+
+class PaymentMethod(Base):
+    __tablename__ = "payment_methods"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider_id: Mapped[int] = mapped_column(ForeignKey("providers.id", ondelete="CASCADE"), index=True)
+    method_type: Mapped[str] = mapped_column(String(30), nullable=False)  # EFT, DIRECT_DEPOSIT, EWALLET, EASYWALLET, MOBILE_WALLET
+    display_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    bank_name: Mapped[str | None] = mapped_column(String(100))
+    account_holder: Mapped[str | None] = mapped_column(String(120))
+    account_number: Mapped[str | None] = mapped_column(String(80))
+    phone_number: Mapped[str | None] = mapped_column(String(40))
+    branch_code: Mapped[str | None] = mapped_column(String(40))
+    instructions: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+
+    provider = relationship("Provider", back_populates="payment_methods")
+
+    __table_args__ = (
+        CheckConstraint(
+            "method_type IN ('EFT', 'DIRECT_DEPOSIT', 'EWALLET', 'EASYWALLET', 'MOBILE_WALLET')",
+            name="ck_payment_method_type",
+        ),
+    )
+
+
+class Booking(Base):
+    __tablename__ = "bookings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(24), unique=True, index=True, nullable=False)
+    provider_id: Mapped[int] = mapped_column(ForeignKey("providers.id"), index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), index=True)
+    service_id: Mapped[int] = mapped_column(ForeignKey("services.id"), index=True)
+    service_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    date: Mapped[date] = mapped_column(Date, nullable=False)
+    start_time: Mapped[time] = mapped_column(Time, nullable=False)
+    duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    total_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    deposit_required: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, nullable=False)
+    status: Mapped[str] = mapped_column(String(30), default="PENDING_PAYMENT", nullable=False)
+    payment_status: Mapped[str] = mapped_column(String(30), default="UNPAID", nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    notes: Mapped[str | None] = mapped_column(Text)
+    cancellation_reason: Mapped[str | None] = mapped_column(Text)
+    rescheduled_from_id: Mapped[int | None] = mapped_column(ForeignKey("bookings.id"))
+    idempotency_key: Mapped[str | None] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    customer = relationship("Customer")
+    service = relationship("Service")
+    payments = relationship("Payment", back_populates="booking", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        CheckConstraint("duration_minutes > 0", name="ck_booking_duration"),
+        CheckConstraint("total_price >= 0 AND deposit_required >= 0", name="ck_booking_amounts"),
+        UniqueConstraint("provider_id", "idempotency_key", name="uq_booking_provider_idempotency"),
+    )
+
+
+class Payment(Base):
+    __tablename__ = "payments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    booking_id: Mapped[int] = mapped_column(ForeignKey("bookings.id", ondelete="CASCADE"), index=True)
+    payment_method_id: Mapped[int] = mapped_column(ForeignKey("payment_methods.id"))
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    reference: Mapped[str | None] = mapped_column(String(120))
+    proof_url: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(30), default="AWAITING_VERIFICATION", nullable=False)
+    provider_note: Mapped[str | None] = mapped_column(Text)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    refunded_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, nullable=False)
+    refund_note: Mapped[str | None] = mapped_column(Text)
+
+    booking = relationship("Booking", back_populates="payments")
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    actor_id: Mapped[int | None] = mapped_column(Integer)
+    action: Mapped[str] = mapped_column(String(100), nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    entity_id: Mapped[str | None] = mapped_column(String(80))
+    details: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    recipient_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    recipient_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    notification_type: Mapped[str] = mapped_column(String(50), default="GENERAL", nullable=False)
+    is_read: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
