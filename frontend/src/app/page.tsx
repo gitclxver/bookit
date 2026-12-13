@@ -466,7 +466,7 @@ function BookingPanel() {
             Live booking preview
           </p>
           <h3 className="mt-1 text-lg font-bold tracking-[-.5px] text-[#101828]">
-            Book a session with Thandi
+            Book a session with Ndeapo
           </h3>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f0f7f3] px-3 py-1.5 text-xs font-semibold text-[#21845b]">
@@ -952,18 +952,18 @@ export default function HomePage() {
           </div>
           <div className="flex items-center gap-2">
             {/* TOGGLE COMING SOON <-> LIVE ROUTES: Swap comments below to switch header CTA */}
-            <ComingSoon
+            {/* <ComingSoon
               tone="dark"
               className="hidden !px-5 !py-2.5 text-[13px] md:inline-flex"
-            />
-            {/*
+            /> */}
+            
             <ActionLink
               href="/dashboard"
               label="Provider portal"
               tone="dark"
               className="hidden !px-5 !py-2.5 text-[13px] md:inline-flex"
             />
-            */}
+           
             <button
               onClick={() => setMobileOpen((v) => !v)}
               aria-label="Toggle navigation"
@@ -991,15 +991,15 @@ export default function HomePage() {
               </a>
             ))}
             {/* TOGGLE COMING SOON <-> LIVE ROUTES: Swap comments below for mobile nav CTA */}
-            <ComingSoon tone="dark" className="mt-2 w-full" />
-            {/*
+            {/* <ComingSoon tone="dark" className="mt-2 w-full" /> */}
+            
             <ActionLink
               href="/dashboard"
               label="Provider portal"
               tone="dark"
               className="mt-2 w-full"
             />
-            */}
+           
           </div>
         )}
       </header>
@@ -1368,8 +1368,8 @@ export default function HomePage() {
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-4">
             {/* TOGGLE COMING SOON <-> LIVE ROUTES: Swap comments below to switch bottom CTA */}
-            <ComingSoon tone="light" className="w-full sm:w-auto" />
-            {/*
+            {/* <ComingSoon tone="light" className="w-full sm:w-auto" /> */}
+            
             <div className="flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
               <ActionLink
                 href="/book"
@@ -1384,7 +1384,7 @@ export default function HomePage() {
                 className="w-full sm:w-auto"
               />
             </div>
-            */}
+           
             <a
               href={PHONE_HREF}
               className="group inline-flex items-center gap-2 text-sm font-semibold text-[#c1c9d5] transition hover:text-white"

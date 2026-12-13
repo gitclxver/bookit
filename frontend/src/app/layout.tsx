@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Bookit",
+  title: "BookIT",
   description: "Bookings Made Easier",
 };
 
