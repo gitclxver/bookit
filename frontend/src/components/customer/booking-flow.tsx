@@ -39,6 +39,11 @@ import {
   titleCase,
   todayInputValue,
 } from "@/lib/format";
+import {
+  computeDeposit,
+  depositLabel,
+  effectiveRuleFor,
+} from "@/lib/booking-rules";
 import { findFirstOpenDate, getDaySchedule, toIsoDate } from "@/lib/slots";
 import { readCache, writeCache } from "@/lib/swr-cache";
 import { useBackendWarmup, warmUpBackend } from "@/lib/server-warmup";
@@ -169,13 +174,16 @@ export default function BookingFlow({
       setAvailability(cached.avail);
       setPaymentMethods(cached.methods);
       if (cached.svcs.length > 0) {
-        setSelectedServiceId(cached.svcs[0].id);
-        setDurationMinutes(cached.svcs[0].duration_minutes);
+        const firstSvc = cached.svcs[0];
+        setSelectedServiceId(firstSvc.id);
+        setDurationMinutes(firstSvc.duration_minutes);
+        // Use per-service rule for the notice/advance window calculation.
+        const firstRule = effectiveRuleFor(firstSvc, cached.prov.booking_rules);
         const firstOpen = findFirstOpenDate(
           cached.avail,
           todayInputValue(),
-          cached.svcs[0].duration_minutes,
-          { rules: cached.prov.booking_rules, timezone: cached.prov.timezone },
+          firstSvc.duration_minutes,
+          { rules: firstRule, timezone: cached.prov.timezone },
         );
         if (firstOpen) setSelectedDate(firstOpen);
       }
@@ -202,13 +210,15 @@ export default function BookingFlow({
       rememberProvider(prov.username);
 
       if (svcs.length > 0) {
-        setSelectedServiceId(svcs[0].id);
-        setDurationMinutes(svcs[0].duration_minutes);
+        const firstSvc = svcs[0];
+        setSelectedServiceId(firstSvc.id);
+        setDurationMinutes(firstSvc.duration_minutes);
+        const firstRule = effectiveRuleFor(firstSvc, prov.booking_rules);
         const firstOpen = findFirstOpenDate(
           avail,
           todayInputValue(),
-          svcs[0].duration_minutes,
-          { rules: prov.booking_rules, timezone: prov.timezone },
+          firstSvc.duration_minutes,
+          { rules: firstRule, timezone: prov.timezone },
         );
         if (firstOpen) setSelectedDate(firstOpen);
       } else {
@@ -256,13 +266,15 @@ export default function BookingFlow({
       setPaymentMethods(cached.methods);
       setSyncingLive(true);
       if (cached.svcs.length > 0) {
-        setSelectedServiceId(cached.svcs[0].id);
-        setDurationMinutes(cached.svcs[0].duration_minutes);
+        const firstSvc = cached.svcs[0];
+        setSelectedServiceId(firstSvc.id);
+        setDurationMinutes(firstSvc.duration_minutes);
+        const firstRule = effectiveRuleFor(firstSvc, cached.prov.booking_rules);
         const firstOpen = findFirstOpenDate(
           cached.avail,
           todayInputValue(),
-          cached.svcs[0].duration_minutes,
-          { rules: cached.prov.booking_rules, timezone: cached.prov.timezone },
+          firstSvc.duration_minutes,
+          { rules: firstRule, timezone: cached.prov.timezone },
         );
         if (firstOpen) setSelectedDate(firstOpen);
       }
@@ -286,13 +298,15 @@ export default function BookingFlow({
         setProviderError("");
         rememberProvider(prov.username);
         if (svcs.length > 0) {
-          setSelectedServiceId(svcs[0].id);
-          setDurationMinutes(svcs[0].duration_minutes);
+          const firstSvc = svcs[0];
+          setSelectedServiceId(firstSvc.id);
+          setDurationMinutes(firstSvc.duration_minutes);
+          const firstRule = effectiveRuleFor(firstSvc, prov.booking_rules);
           const firstOpen = findFirstOpenDate(
             avail,
             todayInputValue(),
-            svcs[0].duration_minutes,
-            { rules: prov.booking_rules, timezone: prov.timezone },
+            firstSvc.duration_minutes,
+            { rules: firstRule, timezone: prov.timezone },
           );
           if (firstOpen) setSelectedDate(firstOpen);
         } else {
@@ -385,14 +399,23 @@ export default function BookingFlow({
     return base;
   }, [selectedService, effectiveDuration]);
 
+  // ---- EFFECTIVE RULE FOR THE CURRENTLY SELECTED SERVICE ----
+  // This is what makes per-service overrides actually take effect in the UI.
+  const effectiveRule = useMemo(
+    () => effectiveRuleFor(selectedService, provider?.booking_rules),
+    [selectedService, provider?.booking_rules],
+  );
+
   const activeDate = selectedDate || (mounted ? todayInputValue() : "");
 
+  // Schedule calculation honours the effective rule for the selected service
+  // (min_notice_hours, max_advance_days come from the service override when set).
   const scheduleOptions = useMemo(
     () => ({
-      rules: provider?.booking_rules,
+      rules: effectiveRule,
       timezone: provider?.timezone,
     }),
-    [provider?.booking_rules, provider?.timezone],
+    [effectiveRule, provider?.timezone],
   );
 
   const daySchedule = useMemo(
@@ -407,13 +430,16 @@ export default function BookingFlow({
     [availability, activeDate, effectiveDuration, scheduleOptions],
   );
 
-  const depositPercent = provider?.booking_rules?.deposit_percent ?? 0;
-  const paymentWindowMinutes =
-    provider?.booking_rules?.payment_window_minutes ?? 30;
+  // These now read from the effective rule (was: provider.booking_rules only).
+  const paymentWindowMinutes = effectiveRule.payment_window_minutes;
   const estimatedDeposit = useMemo(
-    () => (estimatedPrice * depositPercent) / 100,
-    [estimatedPrice, depositPercent],
+    () => computeDeposit(estimatedPrice, effectiveRule),
+    [estimatedPrice, effectiveRule],
   );
+  const depositShortLabel = depositLabel(effectiveRule, (n) =>
+    money(n, provider?.currency ?? "NAD"),
+  );
+  const hasDeposit = estimatedDeposit > 0;
 
   // Calendar grid for visible month (only evaluated in the browser after mount)
   const todayStr = mounted ? todayInputValue() : "";
@@ -503,7 +529,9 @@ export default function BookingFlow({
     }
   }
 
-  async function loadTrackProviderMethods(event: React.FormEvent<HTMLFormElement>) {
+  async function loadTrackProviderMethods(
+    event: React.FormEvent<HTMLFormElement>,
+  ) {
     event.preventDefault();
     const clean = trackProviderUsername.trim().replace(/^@/, "").toLowerCase();
     if (!clean) return;
@@ -772,7 +800,6 @@ export default function BookingFlow({
         </div>
       ) : (
         <div className="space-y-6">
-          {/* Provider lookup bar (shown if no initialUsername or user wants to switch) */}
           {!initialUsername && (
             <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
               <form
@@ -944,9 +971,7 @@ export default function BookingFlow({
                     </div>
                     {Number(createdBooking.deposit_required) > 0 && (
                       <div className="flex justify-between gap-3">
-                        <span className="text-slate-500">
-                          Deposit required
-                        </span>
+                        <span className="text-slate-500">Deposit required</span>
                         <strong className="text-blue-700">
                           {money(
                             createdBooking.deposit_required,
@@ -1164,8 +1189,8 @@ export default function BookingFlow({
                             <p>
                               Reserving creates your booking immediately and
                               holds this slot.{" "}
-                              {depositPercent > 0
-                                ? `You will have ${paymentWindowMinutes} minutes on the next checkout page to submit your ${money(estimatedDeposit, provider.currency)} (${depositPercent}%) deposit details.`
+                              {hasDeposit
+                                ? `You will have ${paymentWindowMinutes} minutes on the next checkout page to submit your ${money(estimatedDeposit, provider.currency)} deposit details${effectiveRule.deposit_type === "FIXED" ? " (fixed deposit for this service)" : effectiveRule.deposit_percent > 0 ? ` (${effectiveRule.deposit_percent}% for this service)` : ""}.`
                                 : "No upfront deposit is required — the provider will review and confirm your booking."}{" "}
                               Nothing is uploaded and no money is charged
                               automatically; only your booking status is updated
@@ -1208,8 +1233,8 @@ export default function BookingFlow({
                       </p>
                       <p className="mt-1.5 flex items-center gap-2 text-sm text-slate-600">
                         <Clock3 size={15} className="text-slate-400" />
-                        {chosenTime} – {endTime(chosenTime, effectiveDuration)} (
-                        {effectiveDuration} min)
+                        {chosenTime} – {endTime(chosenTime, effectiveDuration)}{" "}
+                        ({effectiveDuration} min)
                       </p>
                     </div>
 
@@ -1222,17 +1247,17 @@ export default function BookingFlow({
                       </div>
                       <div className="flex justify-between">
                         <span className="text-slate-500">
-                          Deposit ({depositPercent}%)
+                          Deposit ({depositShortLabel})
                         </span>
                         <strong className="text-blue-700">
-                          {depositPercent > 0
+                          {hasDeposit
                             ? money(estimatedDeposit, provider.currency)
                             : "None"}
                         </strong>
                       </div>
                     </div>
 
-                    {depositPercent > 0 && (
+                    {hasDeposit && (
                       <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
                         <p className="inline-flex items-center gap-1.5 font-semibold">
                           <Timer size={14} className="text-amber-700" />
@@ -1280,6 +1305,14 @@ export default function BookingFlow({
                       <div className="mt-4 space-y-2.5">
                         {services.map((svc) => {
                           const active = svc.id === selectedServiceId;
+                          const svcRule = effectiveRuleFor(
+                            svc,
+                            provider.booking_rules,
+                          );
+                          const svcDeposit = computeDeposit(
+                            Number(svc.price),
+                            svcRule,
+                          );
                           return (
                             <button
                               key={svc.id}
@@ -1317,6 +1350,21 @@ export default function BookingFlow({
                                   {money(svc.price, provider.currency)}
                                   {svc.pricing_type === "HOURLY" ? " / hr" : ""}
                                 </span>
+                              </div>
+                              {/* Per-service deposit hint — shows the effective rule for THIS service */}
+                              <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+                                <span>
+                                  {svcRule.deposit_type === "FIXED"
+                                    ? "Fixed deposit"
+                                    : svcRule.deposit_percent > 0
+                                      ? `Deposit: ${svcRule.deposit_percent}%`
+                                      : "No deposit"}
+                                </span>
+                                {svcDeposit > 0 && (
+                                  <span className="font-semibold text-blue-700">
+                                    ≈ {money(svcDeposit, provider.currency)}
+                                  </span>
+                                )}
                               </div>
                             </button>
                           );
