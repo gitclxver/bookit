@@ -1,4 +1,5 @@
 from datetime import date, time
+from decimal import Decimal
 from pydantic import BaseModel, Field, model_validator
 from app.schemas.common import ORMModel
 
@@ -35,16 +36,27 @@ class AvailabilityExceptionIn(BaseModel):
         return self
 
 class BookingRulesIn(BaseModel):
+    deposit_type: str = Field(default="PERCENT", pattern="^(PERCENT|FIXED)$")
     deposit_percent: int = Field(default=0, ge=0, le=100)
+    deposit_amount: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     min_notice_hours: int = Field(default=2, ge=0)
     max_advance_days: int = Field(default=60, gt=0)
     payment_window_minutes: int = Field(default=30, gt=0)
     cancellation_notice_hours: int = Field(default=24, ge=0)
 
+    @model_validator(mode="after")
+    def _deposit_consistency(self):
+        if self.deposit_type == "FIXED" and self.deposit_amount is None:
+            raise ValueError("deposit_amount is required when deposit_type is FIXED.")
+        return self
+
+
 class BookingRulesOut(ORMModel):
     id: int
     provider_id: int
+    deposit_type: str
     deposit_percent: int
+    deposit_amount: Decimal | None
     min_notice_hours: int
     max_advance_days: int
     payment_window_minutes: int

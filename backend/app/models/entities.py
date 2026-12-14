@@ -2,7 +2,7 @@ from datetime import datetime, date, time
 from decimal import Decimal
 from sqlalchemy import (
     Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, Time,
-    UniqueConstraint, CheckConstraint, func
+    UniqueConstraint, CheckConstraint, func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
@@ -27,7 +27,16 @@ class Provider(Base):
 
     services = relationship("Service", back_populates="provider", cascade="all, delete-orphan")
     availability = relationship("AvailabilityWindow", back_populates="provider", cascade="all, delete-orphan")
-    rules = relationship("BookingRule", back_populates="provider", uselist=False, cascade="all, delete-orphan")
+
+    # The provider-wide default rule (the row where service_id IS NULL).
+    rules = relationship(
+        "BookingRule",
+        back_populates="provider",
+        uselist=False,
+        primaryjoin="and_(BookingRule.provider_id == Provider.id, BookingRule.service_id.is_(None))",
+        cascade="all, delete-orphan",
+    )
+
     payment_methods = relationship("PaymentMethod", back_populates="provider", cascade="all, delete-orphan")
 
 
@@ -59,6 +68,20 @@ class Service(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     provider = relationship("Provider", back_populates="services")
+
+    # Optional per-service override. If set, this rule wins over the provider default.
+    rule_override = relationship(
+        "BookingRule",
+        back_populates="service",
+        uselist=False,
+        cascade="all, delete-orphan",
+        primaryjoin="and_(BookingRule.service_id == Service.id)",
+    )
+
+    @property
+    def effective_rules(self) -> "BookingRule | None":
+        """Service-specific override if set, otherwise the provider's default rule."""
+        return self.rule_override or self.provider.rules
 
     __table_args__ = (
         CheckConstraint("pricing_type IN ('FIXED', 'HOURLY')", name="ck_service_pricing_type"),
@@ -100,20 +123,60 @@ class BookingRule(Base):
     __tablename__ = "booking_rules"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    provider_id: Mapped[int] = mapped_column(ForeignKey("providers.id", ondelete="CASCADE"), unique=True)
+    provider_id: Mapped[int] = mapped_column(
+        ForeignKey("providers.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+
+    service_id: Mapped[int | None] = mapped_column(
+        ForeignKey("services.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+
+    deposit_type: Mapped[str] = mapped_column(
+        String(10), default="PERCENT", server_default="PERCENT", nullable=False
+    )
     deposit_percent: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    deposit_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+
     min_notice_hours: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
     max_advance_days: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
     payment_window_minutes: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
     cancellation_notice_hours: Mapped[int] = mapped_column(Integer, default=24, nullable=False)
 
     provider = relationship("Provider", back_populates="rules")
+    service = relationship("Service", back_populates="rule_override")
+
+    def resolved_deposit(self, price: Decimal) -> Decimal:
+        """Deposit to charge for a booking given the service price.
+
+        FIXED is clamped to the price so a fixed deposit can never exceed the
+        booking total. PERCENT rounds to 2 dp.
+        """
+        if self.deposit_type == "FIXED":
+            amount = self.deposit_amount or Decimal("0")
+            return min(amount, price)
+        return (price * Decimal(self.deposit_percent) / Decimal("100")).quantize(
+            Decimal("0.01")
+        )
 
     __table_args__ = (
+        CheckConstraint(
+            "deposit_type IN ('PERCENT', 'FIXED')", name="ck_rules_deposit_type"
+        ),
         CheckConstraint("deposit_percent BETWEEN 0 AND 100", name="ck_rules_deposit"),
+        CheckConstraint(
+            "deposit_amount IS NULL OR deposit_amount >= 0",
+            name="ck_rules_deposit_amount_positive",
+        ),
+        CheckConstraint(
+            "(deposit_type = 'PERCENT') OR "
+            "(deposit_type = 'FIXED' AND deposit_amount IS NOT NULL)",
+            name="ck_rules_deposit_consistent",
+        ),
         CheckConstraint("min_notice_hours >= 0", name="ck_rules_min_notice"),
         CheckConstraint("max_advance_days > 0", name="ck_rules_advance"),
         CheckConstraint("payment_window_minutes > 0", name="ck_rules_payment_window"),
+        UniqueConstraint("service_id", name="uq_rules_service"),
+        UniqueConstraint("provider_id", "service_id", name="uq_rules_provider_service"),
     )
 
 

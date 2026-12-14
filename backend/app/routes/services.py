@@ -1,41 +1,158 @@
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
 from app.database import get_db
 from app.dependencies import get_current_provider
-from app.models.entities import Provider, Service
+from app.models.entities import BookingRule, Provider, Service
 from app.schemas.service import ServiceCreate, ServiceUpdate, ServiceOut
 
 router = APIRouter(tags=["Services"])
 
+def _apply_rule_override(db: Session, service: Service, payload: ServiceUpdate) -> None:
+    if payload.clear_rule_override:
+        if service.rule_override is not None:
+            db.delete(service.rule_override)
+            service.rule_override = None
+        return
+
+    if payload.rule_override is None:
+        return  # nothing to change
+
+    data = payload.rule_override.model_dump(exclude_unset=True, exclude_none=True)
+
+    if service.rule_override is None:
+
+        deposit_type = data.get("deposit_type", "PERCENT")
+        if deposit_type == "FIXED" and data.get("deposit_amount") is None:
+            raise HTTPException(
+                422, "deposit_amount is required when deposit_type is FIXED."
+            )
+        if deposit_type == "PERCENT":
+            data.setdefault("deposit_percent", 0)
+
+        service.rule_override = BookingRule(
+            provider_id=service.provider_id,
+            service_id=service.id,
+            deposit_type=deposit_type,
+            **{k: v for k, v in data.items() if k != "deposit_type"},
+        )
+        db.add(service.rule_override)
+        return
+
+    for key, value in data.items():
+        setattr(service.rule_override, key, value)
+
+    if (
+        service.rule_override.deposit_type == "FIXED"
+        and service.rule_override.deposit_amount is None
+    ):
+        raise HTTPException(
+            422, "deposit_amount is required when deposit_type is FIXED."
+        )
+
+
+def _decorate(service: Service) -> Service:
+    """Attach the computed resolved_deposit so Pydantic emits it on ServiceOut."""
+    rules = service.effective_rules
+    service.resolved_deposit = (  # type: ignore[attr-defined]
+        rules.resolved_deposit(service.price) if rules else None
+    )
+    return service
+
+
 @router.post("/services", response_model=ServiceOut, status_code=201)
-def create_service(payload: ServiceCreate, db: Session = Depends(get_db),
-                   provider: Provider = Depends(get_current_provider)):
-    service = Service(provider_id=provider.id, **payload.model_dump())
+def create_service(
+    payload: ServiceCreate,
+    db: Session = Depends(get_db),
+    provider: Provider = Depends(get_current_provider),
+):
+    data = payload.model_dump(exclude={"rule_override"})
+    service = Service(provider_id=provider.id, **data)
+
+    if payload.rule_override is not None:
+        override_data = payload.rule_override.model_dump(exclude_none=True)
+        deposit_type = override_data.get("deposit_type", "PERCENT")
+        if deposit_type == "FIXED" and override_data.get("deposit_amount") is None:
+            raise HTTPException(
+                422, "deposit_amount is required when deposit_type is FIXED."
+            )
+        service.rule_override = BookingRule(
+            provider_id=provider.id,
+            deposit_type=deposit_type,
+            **{k: v for k, v in override_data.items() if k != "deposit_type"},
+        )
+
     db.add(service)
     db.commit()
     db.refresh(service)
-    return service
+    return _decorate(service)
+
 
 @router.get("/services", response_model=list[ServiceOut])
-def list_my_services(db: Session = Depends(get_db), provider: Provider = Depends(get_current_provider)):
-    return db.scalars(select(Service).where(Service.provider_id == provider.id).order_by(Service.id)).all()
+def list_my_services(
+    db: Session = Depends(get_db),
+    provider: Provider = Depends(get_current_provider),
+):
+    services = db.scalars(
+        select(Service).where(Service.provider_id == provider.id).order_by(Service.id)
+    ).all()
+    return [_decorate(s) for s in services]
+
 
 @router.patch("/services/{service_id}", response_model=ServiceOut)
-def update_service(service_id: int, payload: ServiceUpdate, db: Session = Depends(get_db),
-                   provider: Provider = Depends(get_current_provider)):
-    service = db.scalar(select(Service).where(Service.id == service_id, Service.provider_id == provider.id))
+def update_service(
+    service_id: int,
+    payload: ServiceUpdate,
+    db: Session = Depends(get_db),
+    provider: Provider = Depends(get_current_provider),
+):
+    service = db.scalar(
+        select(Service).where(Service.id == service_id, Service.provider_id == provider.id)
+    )
     if not service:
         raise HTTPException(404, "Service not found.")
-    for key, value in payload.model_dump(exclude_unset=True).items():
+
+    scalar_fields = payload.model_dump(
+        exclude_unset=True, exclude={"rule_override", "clear_rule_override"}
+    )
+    for key, value in scalar_fields.items():
         setattr(service, key, value)
+
+    _apply_rule_override(db, service, payload)
+
     db.commit()
     db.refresh(service)
-    return service
+    return _decorate(service)
+
+
+@router.delete("/services/{service_id}/rule-override", status_code=204)
+def clear_rule_override(
+    service_id: int,
+    db: Session = Depends(get_db),
+    provider: Provider = Depends(get_current_provider),
+):
+    """Convenience endpoint — equivalent to PATCH with clear_rule_override=true."""
+    service = db.scalar(
+        select(Service).where(Service.id == service_id, Service.provider_id == provider.id)
+    )
+    if not service:
+        raise HTTPException(404, "Service not found.")
+    if service.rule_override is not None:
+        db.delete(service.rule_override)
+        db.commit()
+
 
 @router.get("/public/providers/{username}/services", response_model=list[ServiceOut])
 def public_services(username: str, db: Session = Depends(get_db)):
-    provider = db.scalar(select(Provider).where(Provider.username == username, Provider.is_active.is_(True)))
+    provider = db.scalar(
+        select(Provider).where(Provider.username == username, Provider.is_active.is_(True))
+    )
     if not provider:
         raise HTTPException(404, "Provider not found.")
-    return db.scalars(select(Service).where(Service.provider_id == provider.id, Service.is_active.is_(True))).all()
+    services = db.scalars(
+        select(Service).where(Service.provider_id == provider.id, Service.is_active.is_(True))
+    ).all()
+    return [_decorate(s) for s in services]
