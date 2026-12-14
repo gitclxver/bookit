@@ -54,9 +54,6 @@ def write_rules(
 
     data = payload.model_dump()
 
-    # Normalise the inactive column so the check constraint always holds:
-    #   PERCENT -> deposit_amount = NULL (ignored for percent mode)
-    #   FIXED   -> deposit_percent = 0    (stays in 0..100 range)
     if data["deposit_type"] == "FIXED":
         data["deposit_percent"] = 0
     else:
