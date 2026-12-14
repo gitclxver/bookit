@@ -1,18 +1,37 @@
-export function money(amount: string | number, currency = "NAD") {
-  const value = typeof amount === "number" ? amount : Number(amount);
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  NAD: "N$",
+  ZAR: "R",
+  USD: "$"
+};
 
-  if (Number.isNaN(value)) {
-    return `${currency} 0.00`;
+function formatNumber(value: number) {
+  return value.toLocaleString("en-NA", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+export function money(amount: string | number, currency?: string | null) {
+  const raw = typeof amount === "number" ? amount : Number(amount);
+  const code = (currency || "NAD").trim().toUpperCase();
+
+  const value = Number.isFinite(raw) ? raw : 0;
+
+  const symbol = CURRENCY_SYMBOLS[code];
+  if (symbol) {
+    return `${symbol}${formatNumber(value)}`;
   }
 
   try {
     return new Intl.NumberFormat("en-NA", {
       style: "currency",
-      currency,
-      currencyDisplay: "narrowSymbol",
+      currency: code,
+      currencyDisplay: "symbol",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
     }).format(value);
   } catch {
-    return `${currency} ${value.toFixed(2)}`;
+    return `${code} ${formatNumber(value)}`;
   }
 }
 
@@ -76,11 +95,11 @@ export function bookingStatusClass(status: string) {
 export function paymentMethodLabel(type: string) {
   switch (type) {
     case "EFT":
-      return "EFT Bank Transfer";
+      return "Bank Transfer";
     case "DIRECT_DEPOSIT":
       return "Direct Deposit";
     case "EWALLET":
-      return "eWallet";
+      return "EWallet";
     case "EASYWALLET":
       return "EasyWallet";
     case "MOBILE_WALLET":
@@ -91,7 +110,9 @@ export function paymentMethodLabel(type: string) {
 }
 
 export function isWalletMethod(type: string) {
-  return type === "EWALLET" || type === "EASYWALLET" || type === "MOBILE_WALLET";
+  return (
+    type === "EWALLET" || type === "EASYWALLET" || type === "MOBILE_WALLET"
+  );
 }
 
 export function paymentStatusClass(status: string) {

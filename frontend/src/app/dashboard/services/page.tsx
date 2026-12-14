@@ -9,13 +9,14 @@ import {
   Plus,
   Power,
   Search,
+  SlidersHorizontal,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { money } from "@/lib/format";
 import { useAuth } from "@/components/dashboard/auth-provider";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 import Modal from "@/components/ui/modal";
-import type { Service } from "@/types/api";
+import type { DepositType, Service } from "@/types/api";
 
 const fieldClass =
   "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
@@ -29,6 +30,33 @@ const blankForm = {
   is_active: true,
 };
 
+// Defaults used when a provider has no default booking rule yet, or when the
+// provider enables an override but hasn't filled in every field.
+const DEFAULT_RULE: RuleOverrideForm = {
+  deposit_type: "PERCENT",
+  deposit_percent: 0,
+  deposit_amount: null,
+  min_notice_hours: 2,
+  max_advance_days: 60,
+  payment_window_minutes: 30,
+  cancellation_notice_hours: 24,
+};
+
+type RuleOverrideForm = {
+  deposit_type: DepositType;
+  deposit_percent: number;
+  deposit_amount: string | number | null;
+  min_notice_hours: number;
+  max_advance_days: number;
+  payment_window_minutes: number;
+  cancellation_notice_hours: number;
+};
+
+type ServiceForm = typeof blankForm & {
+  // null = "use provider default"; object = custom override
+  rule_override: RuleOverrideForm | null;
+};
+
 export default function ServicesPage() {
   const { token, provider } = useAuth();
   const [services, setServices] = useState<Service[] | null>(null);
@@ -36,7 +64,10 @@ export default function ServicesPage() {
   const [search, setSearch] = useState("");
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<Service | null>(null);
-  const [form, setForm] = useState(blankForm);
+  const [form, setForm] = useState<ServiceForm>({
+    ...blankForm,
+    rule_override: null,
+  });
   const [pending, setPending] = useState(false);
   const [toggleTarget, setToggleTarget] = useState<Service | null>(null);
   const [togglePending, setTogglePending] = useState(false);
@@ -74,7 +105,7 @@ export default function ServicesPage() {
 
   function openCreate() {
     setEditing(null);
-    setForm(blankForm);
+    setForm({ ...blankForm, rule_override: null });
     setError("");
     setShowModal(true);
   }
@@ -88,6 +119,19 @@ export default function ServicesPage() {
       price: String(service.price),
       duration_minutes: service.duration_minutes,
       is_active: service.is_active,
+      rule_override: service.rule_override
+        ? {
+            deposit_type: service.rule_override.deposit_type,
+            deposit_percent: service.rule_override.deposit_percent,
+            deposit_amount: service.rule_override.deposit_amount,
+            min_notice_hours: service.rule_override.min_notice_hours,
+            max_advance_days: service.rule_override.max_advance_days,
+            payment_window_minutes:
+              service.rule_override.payment_window_minutes,
+            cancellation_notice_hours:
+              service.rule_override.cancellation_notice_hours,
+          }
+        : null,
     });
     setError("");
     setShowModal(true);
@@ -99,7 +143,16 @@ export default function ServicesPage() {
     setPending(true);
     setError("");
 
-    const payload = {
+    // ---------- Branch 1: editing + removing an existing override ----------
+    // Use the dedicated DELETE endpoint for clearing the override first,
+    // then only PATCH scalar fields. This keeps the "clear override" semantic
+    // explicit and avoids sending clear_rule_override through a generic PATCH.
+    const removingOverride =
+      editing !== null &&
+      editing.rule_override !== null &&
+      form.rule_override === null;
+
+    const scalarPayload = {
       name: form.name.trim(),
       description: form.description.trim() || null,
       pricing_type: form.pricing_type,
@@ -109,16 +162,38 @@ export default function ServicesPage() {
     };
 
     try {
-      if (editing) {
-        const updated = await api.updateService(token, editing.id, payload);
+      if (editing && removingOverride) {
+        // (a) clear the override via its dedicated endpoint
+        await api.clearServiceRuleOverride(token, editing.id);
+        // (b) update the scalar fields of the service
+        const updated = await api.updateService(
+          token,
+          editing.id,
+          scalarPayload,
+        );
         setServices((current) =>
           (current ?? []).map((service) =>
             service.id === updated.id ? updated : service,
           ),
         );
       } else {
-        const created = await api.createService(token, payload);
-        setServices((current) => [...(current ?? []), created]);
+        // Normal create/update path — always carry the override state.
+        const payload = {
+          ...scalarPayload,
+          rule_override: form.rule_override,
+        };
+
+        if (editing) {
+          const updated = await api.updateService(token, editing.id, payload);
+          setServices((current) =>
+            (current ?? []).map((service) =>
+              service.id === updated.id ? updated : service,
+            ),
+          );
+        } else {
+          const created = await api.createService(token, payload);
+          setServices((current) => [...(current ?? []), created]);
+        }
       }
       setShowModal(false);
     } catch (caught) {
@@ -156,6 +231,46 @@ export default function ServicesPage() {
     } finally {
       setTogglePending(false);
     }
+  }
+
+  function toggleRuleOverride(enabled: boolean) {
+    setForm((prev) => ({
+      ...prev,
+      rule_override: enabled ? { ...DEFAULT_RULE } : null,
+    }));
+  }
+
+  function updateRuleField<K extends keyof RuleOverrideForm>(
+    key: K,
+    value: RuleOverrideForm[K],
+  ) {
+    setForm((prev) =>
+      prev.rule_override
+        ? {
+            ...prev,
+            rule_override: { ...prev.rule_override, [key]: value },
+          }
+        : prev,
+    );
+  }
+
+  function setOverrideDepositType(type: DepositType) {
+    setForm((prev) =>
+      prev.rule_override
+        ? {
+            ...prev,
+            rule_override: {
+              ...prev.rule_override,
+              deposit_type: type,
+              // Normalise the inactive side so the payload is consistent.
+              deposit_percent:
+                type === "PERCENT" ? prev.rule_override.deposit_percent : 0,
+              deposit_amount:
+                type === "FIXED" ? prev.rule_override.deposit_amount : null,
+            },
+          }
+        : prev,
+    );
   }
 
   if (!provider || services === null) {
@@ -216,15 +331,23 @@ export default function ServicesPage() {
                 <h2 className="truncate font-semibold text-slate-900">
                   {service.name}
                 </h2>
-                <span
-                  className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
-                    service.is_active
-                      ? "bg-green-50 text-green-700"
-                      : "bg-slate-100 text-slate-500"
-                  }`}
-                >
-                  {service.is_active ? "Active" : "Inactive"}
-                </span>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <span
+                    className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
+                      service.is_active
+                        ? "bg-green-50 text-green-700"
+                        : "bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    {service.is_active ? "Active" : "Inactive"}
+                  </span>
+                  {service.rule_override && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
+                      <SlidersHorizontal size={11} />
+                      Custom rules
+                    </span>
+                  )}
+                </div>
               </div>
               <button
                 type="button"
@@ -261,6 +384,12 @@ export default function ServicesPage() {
                 <p className="mt-1 text-xl font-bold text-slate-900">
                   {money(service.price, provider.currency)}
                 </p>
+                {service.resolved_deposit && (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Deposit:{" "}
+                    {money(service.resolved_deposit, provider.currency)}
+                  </p>
+                )}
               </div>
               <button
                 type="button"
@@ -407,6 +536,134 @@ export default function ServicesPage() {
                 className="w-full resize-none rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
               />
             </div>
+
+            {/* ----- Booking rule override ----- */}
+            <div className="sm:col-span-2">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <label className="flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={form.rule_override !== null}
+                    onChange={(event) =>
+                      toggleRuleOverride(event.target.checked)
+                    }
+                    className="mt-0.5 h-4 w-4 accent-blue-600"
+                  />
+                  <div>
+                    <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-700">
+                      <SlidersHorizontal size={14} />
+                      Use custom booking rules for this service
+                    </span>
+                    <span className="mt-0.5 block text-xs text-slate-500">
+                      Overrides your provider-wide defaults for this service
+                      only. Leave unchecked to inherit the defaults.
+                    </span>
+                  </div>
+                </label>
+
+                {form.rule_override && (
+                  <div className="mt-4 grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-2">
+                    {/* Deposit type toggle */}
+                    <div className="sm:col-span-2">
+                      <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                        Deposit type
+                      </label>
+                      <div className="flex gap-2">
+                        {(["PERCENT", "FIXED"] as DepositType[]).map((type) => {
+                          const active =
+                            form.rule_override?.deposit_type === type;
+                          return (
+                            <button
+                              key={type}
+                              type="button"
+                              onClick={() => setOverrideDepositType(type)}
+                              className={`flex-1 rounded-xl border px-3 py-2 text-sm font-semibold transition ${
+                                active
+                                  ? "border-blue-500 bg-blue-50 text-blue-700"
+                                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                              }`}
+                            >
+                              {type === "PERCENT"
+                                ? "Percentage"
+                                : "Fixed amount"}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Conditional deposit value */}
+                    {form.rule_override.deposit_type === "PERCENT" ? (
+                      <RuleNumberField
+                        label="Deposit (%)"
+                        value={form.rule_override.deposit_percent}
+                        onChange={(value) =>
+                          updateRuleField("deposit_percent", value)
+                        }
+                        min={0}
+                        max={100}
+                      />
+                    ) : (
+                      <div>
+                        <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                          Deposit amount ({provider.currency})
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={form.rule_override.deposit_amount ?? ""}
+                          onChange={(event) =>
+                            updateRuleField(
+                              "deposit_amount",
+                              event.target.value === ""
+                                ? null
+                                : event.target.value,
+                            )
+                          }
+                          placeholder="e.g. 50"
+                          className={fieldClass}
+                        />
+                      </div>
+                    )}
+
+                    <RuleNumberField
+                      label="Minimum notice (hours)"
+                      value={form.rule_override.min_notice_hours}
+                      onChange={(value) =>
+                        updateRuleField("min_notice_hours", value)
+                      }
+                      min={0}
+                    />
+                    <RuleNumberField
+                      label="Maximum advance (days)"
+                      value={form.rule_override.max_advance_days}
+                      onChange={(value) =>
+                        updateRuleField("max_advance_days", value)
+                      }
+                      min={1}
+                    />
+                    <RuleNumberField
+                      label="Payment window (minutes)"
+                      value={form.rule_override.payment_window_minutes}
+                      onChange={(value) =>
+                        updateRuleField("payment_window_minutes", value)
+                      }
+                      min={1}
+                    />
+                    <RuleNumberField
+                      label="Cancellation notice (hours)"
+                      value={form.rule_override.cancellation_notice_hours}
+                      onChange={(value) =>
+                        updateRuleField("cancellation_notice_hours", value)
+                      }
+                      min={0}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+            {/* ----- /Booking rule override ----- */}
           </div>
 
           {error && showModal && (
@@ -455,6 +712,37 @@ export default function ServicesPage() {
         pending={togglePending}
         onConfirm={confirmToggleService}
         onCancel={() => setToggleTarget(null)}
+      />
+    </div>
+  );
+}
+
+// Small reusable numeric field used inside the override section.
+function RuleNumberField({
+  label,
+  value,
+  onChange,
+  min,
+  max,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  min?: number;
+  max?: number;
+}) {
+  return (
+    <div>
+      <label className="mb-1.5 block text-sm font-medium text-slate-700">
+        {label}
+      </label>
+      <input
+        type="number"
+        min={min}
+        max={max}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+        className={fieldClass}
       />
     </div>
   );

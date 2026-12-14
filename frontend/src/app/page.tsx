@@ -937,8 +937,9 @@ export default function HomePage() {
 
       {/* Floating navigation */}
       <header className="fixed left-0 right-0 top-3 z-50 px-3 sm:top-5 sm:px-4">
-        <nav className="mx-auto flex max-w-6xl items-center justify-between rounded-full border border-white/80 bg-white/90 px-4 py-2.5 shadow-[0_8px_35px_rgba(16,24,40,.08)] backdrop-blur-xl sm:px-7 sm:py-3">
+        <nav className="mx-auto flex max-w-6xl items-center justify-between gap-3 rounded-full border border-white/80 bg-white/90 px-4 py-2.5 shadow-[0_8px_35px_rgba(16,24,40,.08)] backdrop-blur-xl sm:px-7 sm:py-3">
           <Brand />
+          {/* Middle: section anchors only */}
           <div className="hidden items-center gap-8 md:flex">
             {NAV.map(([label, href]) => (
               <a
@@ -950,20 +951,29 @@ export default function HomePage() {
               </a>
             ))}
           </div>
+          {/* Right: action cluster — Book a service sits next to Provider portal */}
           <div className="flex items-center gap-2">
+            {/* Book a service — desktop only; on mobile it's in the dropdown */}
+            <Link
+              href="/book"
+              className="hidden items-center gap-1.5 rounded-full border border-[#e5eaf2] bg-white px-4 py-2 text-[13px] font-semibold text-[#3978f6] transition duration-300 hover:-translate-y-0.5 hover:border-[#3978f6] hover:bg-[#f4f8ff] md:inline-flex"
+            >
+              Book a service
+            </Link>
+
             {/* TOGGLE COMING SOON <-> LIVE ROUTES: Swap comments below to switch header CTA */}
             {/* <ComingSoon
               tone="dark"
               className="hidden !px-5 !py-2.5 text-[13px] md:inline-flex"
             /> */}
-            
+
             <ActionLink
               href="/dashboard"
               label="Provider portal"
               tone="dark"
               className="hidden !px-5 !py-2.5 text-[13px] md:inline-flex"
             />
-           
+
             <button
               onClick={() => setMobileOpen((v) => !v)}
               aria-label="Toggle navigation"
@@ -990,16 +1000,23 @@ export default function HomePage() {
                 {label}
               </a>
             ))}
+            {/* Book a service in mobile menu */}
+            <Link
+              href="/book"
+              onClick={() => setMobileOpen(false)}
+              className="block rounded-xl px-4 py-3 text-sm font-semibold text-[#3978f6] hover:bg-[#f7f9fc]"
+            >
+              Book a service
+            </Link>
             {/* TOGGLE COMING SOON <-> LIVE ROUTES: Swap comments below for mobile nav CTA */}
             {/* <ComingSoon tone="dark" className="mt-2 w-full" /> */}
-            
+
             <ActionLink
               href="/dashboard"
               label="Provider portal"
               tone="dark"
               className="mt-2 w-full"
             />
-           
           </div>
         )}
       </header>
@@ -1369,7 +1386,7 @@ export default function HomePage() {
           <div className="mt-8 flex flex-col items-center justify-center gap-4">
             {/* TOGGLE COMING SOON <-> LIVE ROUTES: Swap comments below to switch bottom CTA */}
             {/* <ComingSoon tone="light" className="w-full sm:w-auto" /> */}
-            
+
             <div className="flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
               <ActionLink
                 href="/book"
@@ -1384,7 +1401,7 @@ export default function HomePage() {
                 className="w-full sm:w-auto"
               />
             </div>
-           
+
             <a
               href={PHONE_HREF}
               className="group inline-flex items-center gap-2 text-sm font-semibold text-[#c1c9d5] transition hover:text-white"

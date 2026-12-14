@@ -8,6 +8,7 @@ import type {
   BookingCreateInput,
   BookingRules,
   BookingRulesInput,
+  BookingRuleOverrideInput,
   BookingTrack,
   CustomerBookingCreateInput,
   CustomerLoginInput,
@@ -106,11 +107,15 @@ async function request<T>(
       const response = await fetch(`${base}${path}`, {
         method,
         headers,
-        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        body:
+          options.body !== undefined ? JSON.stringify(options.body) : undefined,
         cache: "no-store",
       });
 
-      if (COLD_START_STATUSES.has(response.status) && attempt < maxAttempts - 1) {
+      if (
+        COLD_START_STATUSES.has(response.status) &&
+        attempt < maxAttempts - 1
+      ) {
         markBackendWaking();
         await delay(RETRY_DELAYS_MS[attempt]);
         continue;
@@ -158,10 +163,9 @@ async function request<T>(
 
 export const api = {
   home() {
-    return request<ApiHomeStatus>(
-      API_BASE === "/api/v1" ? "/api/info" : "/",
-      { base: ROOT_BASE },
-    );
+    return request<ApiHomeStatus>(API_BASE === "/api/v1" ? "/api/info" : "/", {
+      base: ROOT_BASE,
+    });
   },
 
   health() {
@@ -256,11 +260,25 @@ export const api = {
     return request<Service>("/services", { method: "POST", token, body });
   },
 
-  updateService(token: string, id: number, body: Partial<ServiceInput>) {
+  updateService(
+    token: string,
+    id: number,
+    body: Partial<ServiceInput> & {
+      rule_override?: BookingRuleOverrideInput | null;
+      clear_rule_override?: boolean;
+    },
+  ) {
     return request<Service>(`/services/${id}`, {
       method: "PATCH",
       token,
       body,
+    });
+  },
+
+  clearServiceRuleOverride(token: string, id: number) {
+    return request<void>(`/services/${id}/rule-override`, {
+      method: "DELETE",
+      token,
     });
   },
 

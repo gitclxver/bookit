@@ -10,6 +10,7 @@ import CopyButton from "@/components/ui/copy-button";
 import type {
   ApiHomeStatus,
   BookingRules,
+  DepositType,
   HealthStatus,
   Provider,
 } from "@/types/api";
@@ -113,10 +114,7 @@ function BusinessProfileForm({
             /book/{provider.username}
             <ExternalLink size={12} />
           </Link>
-          <CopyButton
-            value={`/book/${provider.username}`}
-            label="Copy path"
-          />
+          <CopyButton value={`/book/${provider.username}`} label="Copy path" />
         </div>
       </div>
 
@@ -304,7 +302,14 @@ export default function SettingsPage() {
     setMessage("");
     try {
       const updated = await api.updateBookingRules(token, {
+        deposit_type: rules.deposit_type,
         deposit_percent: Number(rules.deposit_percent),
+        deposit_amount:
+          rules.deposit_type === "FIXED"
+            ? rules.deposit_amount === null || rules.deposit_amount === ""
+              ? null
+              : Number(rules.deposit_amount)
+            : null,
         min_notice_hours: Number(rules.min_notice_hours),
         max_advance_days: Number(rules.max_advance_days),
         payment_window_minutes: Number(rules.payment_window_minutes),
@@ -397,25 +402,88 @@ export default function SettingsPage() {
               and cancellation notice.
             </p>
           </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
-            <div>
+            {/* --- Deposit type toggle --- */}
+            <div className="sm:col-span-2">
               <label className="mb-2 block text-sm font-medium text-slate-700">
-                Deposit percent
+                Deposit type
               </label>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={rules.deposit_percent}
-                onChange={(e) =>
-                  setRules({
-                    ...rules,
-                    deposit_percent: Number(e.target.value),
-                  })
-                }
-                className={fieldClass}
-              />
+              <div className="flex gap-2">
+                {(["PERCENT", "FIXED"] as DepositType[]).map((type) => {
+                  const active = rules.deposit_type === type;
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() =>
+                        setRules({
+                          ...rules,
+                          deposit_type: type,
+                          // Normalise the inactive field so the saved payload
+                          // matches what the backend expects.
+                          deposit_percent:
+                            type === "PERCENT" ? rules.deposit_percent : 0,
+                          deposit_amount:
+                            type === "FIXED" ? rules.deposit_amount : null,
+                        })
+                      }
+                      className={`flex-1 rounded-xl border px-4 py-3 text-sm font-semibold transition ${
+                        active
+                          ? "border-blue-500 bg-blue-50 text-blue-700"
+                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      {type === "PERCENT" ? "Percentage" : "Fixed amount"}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+
+            {/* --- Conditional deposit value --- */}
+            {rules.deposit_type === "PERCENT" ? (
+              <div>
+                <label className="mb-2 block text-sm font-medium text-slate-700">
+                  Deposit percent
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={rules.deposit_percent}
+                  onChange={(e) =>
+                    setRules({
+                      ...rules,
+                      deposit_percent: Number(e.target.value),
+                    })
+                  }
+                  className={fieldClass}
+                />
+              </div>
+            ) : (
+              <div>
+                <label className="mb-2 block text-sm font-medium text-slate-700">
+                  Deposit amount ({provider.currency})
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={rules.deposit_amount ?? ""}
+                  onChange={(e) =>
+                    setRules({
+                      ...rules,
+                      deposit_amount:
+                        e.target.value === "" ? null : e.target.value,
+                    })
+                  }
+                  placeholder="e.g. 50"
+                  className={fieldClass}
+                />
+              </div>
+            )}
+
             <div>
               <label className="mb-2 block text-sm font-medium text-slate-700">
                 Minimum notice (hours)

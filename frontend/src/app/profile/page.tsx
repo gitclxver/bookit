@@ -42,6 +42,7 @@ import PublicNav from "@/components/customer/public-nav";
 import BookingFlow from "@/components/customer/booking-flow";
 import PaymentSubmitCard from "@/components/customer/payment-submit-card";
 import CopyButton from "@/components/ui/copy-button";
+import PasswordInput from "@/components/ui/password-input";
 import { readCache, writeCache } from "@/lib/swr-cache";
 import { useBackendWarmup, warmUpBackend } from "@/lib/server-warmup";
 import type {
@@ -181,10 +182,7 @@ export default function CustomerProfilePage() {
         setNotifications(cached.notifications);
       });
     }
-    Promise.all([
-      api.customerBookings(token),
-      api.customerNotifications(token),
-    ])
+    Promise.all([api.customerBookings(token), api.customerNotifications(token)])
       .then(([myBookings, myNotifications]) => {
         if (!active) return;
         writeCache(cacheKey, {
@@ -429,7 +427,9 @@ export default function CustomerProfilePage() {
   async function markAllNotificationsRead() {
     if (!token) return;
     const unread = notifications.filter((item) => !item.is_read);
-    setNotifications((curr) => curr.map((item) => ({ ...item, is_read: true })));
+    setNotifications((curr) =>
+      curr.map((item) => ({ ...item, is_read: true })),
+    );
     await Promise.all(
       unread.map((item) =>
         api.markCustomerNotificationRead(token, item.id).catch(() => null),
@@ -437,7 +437,9 @@ export default function CustomerProfilePage() {
     );
   }
 
-  async function lookupStandaloneTrack(event: React.FormEvent<HTMLFormElement>) {
+  async function lookupStandaloneTrack(
+    event: React.FormEvent<HTMLFormElement>,
+  ) {
     event.preventDefault();
     const clean = trackRefInput.trim().toUpperCase();
     if (!clean) return;
@@ -629,13 +631,14 @@ export default function CustomerProfilePage() {
                     </Link>
                   )}
                 </div>
-                <input
-                  required
-                  type="password"
-                  minLength={authMode === "register" ? 8 : undefined}
+                <PasswordInput
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className={fieldClass}
+                  onChange={setPassword}
+                  required
+                  minLength={authMode === "register" ? 8 : undefined}
+                  autoComplete={
+                    authMode === "login" ? "current-password" : "new-password"
+                  }
                 />
               </div>
 
@@ -996,7 +999,9 @@ export default function CustomerProfilePage() {
                               type="button"
                               onClick={() => {
                                 setPayBookingId(
-                                  payBookingId === booking.id ? null : booking.id,
+                                  payBookingId === booking.id
+                                    ? null
+                                    : booking.id,
                                 );
                                 setPayMethods([]);
                                 setRescheduleId(null);

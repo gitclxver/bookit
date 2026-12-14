@@ -23,8 +23,12 @@ export interface CustomerProfileHint {
   phone?: string | null;
 }
 
+export type DepositType = "PERCENT" | "FIXED";
+
 export interface PublicBookingRules {
+  deposit_type: DepositType;
   deposit_percent: number;
+  deposit_amount: string | null;
   min_notice_hours: number;
   max_advance_days: number;
   payment_window_minutes: number;
@@ -131,6 +135,49 @@ export interface ProviderUpdate {
   currency?: string;
 }
 
+export interface BookingRules {
+  id: number;
+  provider_id: number;
+  deposit_type: DepositType;
+  deposit_percent: number;
+  deposit_amount: string | null;
+  min_notice_hours: number;
+  max_advance_days: number;
+  payment_window_minutes: number;
+  cancellation_notice_hours: number;
+}
+
+export interface BookingRulesInput {
+  deposit_type: DepositType;
+  deposit_percent: number;
+  deposit_amount: string | number | null;
+  min_notice_hours: number;
+  max_advance_days: number;
+  payment_window_minutes: number;
+  cancellation_notice_hours: number;
+}
+
+export interface BookingRuleOverride {
+  id: number;
+  deposit_type: DepositType;
+  deposit_percent: number;
+  deposit_amount: string | null;
+  min_notice_hours: number;
+  max_advance_days: number;
+  payment_window_minutes: number;
+  cancellation_notice_hours: number;
+}
+
+export interface BookingRuleOverrideInput {
+  deposit_type?: DepositType;
+  deposit_percent?: number;
+  deposit_amount?: string | number | null;
+  min_notice_hours?: number;
+  max_advance_days?: number;
+  payment_window_minutes?: number;
+  cancellation_notice_hours?: number;
+}
+
 export interface Service {
   id: number;
   provider_id: number;
@@ -140,6 +187,8 @@ export interface Service {
   price: string;
   duration_minutes: number;
   is_active: boolean;
+  rule_override: BookingRuleOverride | null;
+  resolved_deposit?: string | null;
 }
 
 export interface ServiceInput {
@@ -149,6 +198,8 @@ export interface ServiceInput {
   price: number;
   duration_minutes: number;
   is_active?: boolean;
+  rule_override?: BookingRuleOverrideInput | null;
+  clear_rule_override?: boolean;
 }
 
 export interface AvailabilityWindow {
@@ -190,24 +241,6 @@ export interface PublicAvailability {
   weekly: { weekday: number; start_time: string; end_time: string }[];
   exceptions: PublicException[];
   busy?: PublicBusySlot[];
-}
-
-export interface BookingRules {
-  id: number;
-  provider_id: number;
-  deposit_percent: number;
-  min_notice_hours: number;
-  max_advance_days: number;
-  payment_window_minutes: number;
-  cancellation_notice_hours: number;
-}
-
-export interface BookingRulesInput {
-  deposit_percent: number;
-  min_notice_hours: number;
-  max_advance_days: number;
-  payment_window_minutes: number;
-  cancellation_notice_hours: number;
 }
 
 export interface PaymentMethod {
