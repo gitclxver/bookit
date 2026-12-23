@@ -30,9 +30,31 @@
   --background: #f8f6fc;
   --foreground: #1e1248;
   accent-color: #6d45d9;
+  caret-color: #6d45d9;
+  color-scheme: only light;
+  -webkit-tap-highlight-color: transparent;
 }
 
-input:autofill {
+@layer base {
+  :focus-visible {
+    outline: 2px solid #6d45d9;
+    outline-offset: 2px;
+  }
+}
+
+::selection {
+  background: #d8ccf8;
+  color: #1e1248;
+}
+
+a[x-apple-data-detectors] {
+  color: inherit !important;
+  text-decoration: inherit !important;
+}
+
+input:-webkit-autofill,
+select:-webkit-autofill,
+textarea:-webkit-autofill {
   box-shadow: inset 0 0 0 100px #fff;
   -webkit-text-fill-color: var(--foreground);
 }
@@ -82,7 +104,12 @@ body {
 }
 
 button,
-a {
+a,
+input,
+select,
+textarea,
+label,
+summary {
   -webkit-tap-highlight-color: transparent;
 }
 

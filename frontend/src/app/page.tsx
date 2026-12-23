@@ -107,6 +107,16 @@ const NAV = [
   ["For providers", "#for-providers"],
 ];
 
+const SECTIONS = [
+  ["welcome", "Welcome"],
+  ["how-it-works", "How it works"],
+  ["booking", "Try a booking"],
+  ["payments", "Deposits"],
+  ["for-providers", "For providers"],
+  ["testimonials", "Testimonials"],
+  ["get-started", "Get started"],
+];
+
 const EYEBROW = "text-xs font-bold uppercase tracking-[.18em] text-[#6D45D9]";
 const H2 =
   "mt-4 text-balance text-3xl font-semibold leading-[1.1] tracking-[-.055em] text-[#1E1248] sm:text-4xl lg:text-5xl";
@@ -171,6 +181,79 @@ function Reveal({
     >
       {children}
     </div>
+  );
+}
+
+function SectionTracker() {
+  const [active, setActive] = useState(0);
+  const [turning, setTurning] = useState(false);
+
+  useEffect(() => {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setActive(SECTIONS.findIndex(([id]) => id === entry.target.id));
+          }
+        }
+      },
+      { rootMargin: "-45% 0px -54% 0px" },
+    );
+    for (const [id] of SECTIONS) {
+      const section = document.getElementById(id);
+      if (section) io.observe(section);
+    }
+    let timer: ReturnType<typeof setTimeout>;
+    const onScroll = () => {
+      setTurning(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => setTurning(false), 1200);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      io.disconnect();
+      clearTimeout(timer);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
+  return (
+    <nav
+      aria-label="Page sections"
+      className="pointer-events-none fixed right-0.5 top-1/2 z-40 h-44 w-28 -translate-y-1/2 [perspective:420px] min-[1400px]:right-4"
+    >
+      <span
+        aria-hidden
+        className={`absolute -inset-y-2 -right-0.5 left-0 bg-gradient-to-l from-white from-60% to-transparent [mask-image:linear-gradient(transparent,#000_20%,#000_80%,transparent)] transition-opacity duration-500 min-[1400px]:hidden ${turning ? "opacity-100" : "opacity-0"}`}
+      />
+      {SECTIONS.map(([id, label], index) => {
+        const offset = index - active;
+        const angle = Math.max(-90, Math.min(90, offset * 24));
+        const open = offset === 0;
+        return (
+          <a
+            key={id}
+            href={`#${id}`}
+            aria-label={label}
+            aria-current={open ? "true" : undefined}
+            style={{
+              transform: `translateY(calc(-50% + ${Math.round(Math.sin((angle * Math.PI) / 180) * 76)}px)) rotateX(${-angle}deg)`,
+              opacity: [1, 0.6, 0.35, 0.15][Math.abs(offset)] ?? 0,
+            }}
+            className={`absolute right-0 top-1/2 flex flex-col items-end gap-0.5 transition duration-700 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none ${Math.abs(offset) < 3 ? "min-[1400px]:pointer-events-auto" : ""}`}
+          >
+            <span
+              className={`whitespace-nowrap text-xs font-semibold leading-5 transition duration-500 motion-reduce:transition-none min-[1400px]:opacity-100 ${open ? "text-[#6D45D9]" : "text-[#62597F]"} ${turning ? "opacity-100" : "opacity-0"}`}
+            >
+              {label}
+            </span>
+            <span
+              className={`h-0.5 rounded-full transition-all duration-700 motion-reduce:transition-none ${open ? `bg-[#6D45D9] min-[1400px]:w-full ${turning ? "w-full" : "w-3"}` : "w-1.5 bg-[#A88FEC] min-[1400px]:w-3"}`}
+            />
+          </a>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -753,14 +836,14 @@ function Deck({ items, height }: { items: Point[]; height: string }) {
         const open = i === active;
         return (
           <Fragment key={title}>
-            {i > 0 && <span aria-hidden className="neck" />}
+            {i > 0 && <span aria-hidden className="neck max-sm:hidden" />}
             <button
               type="button"
               aria-expanded={open}
               aria-label={open ? undefined : title}
               onClick={() => setActive(i)}
               onPointerMove={(e) => openOnHover(e, () => setActive(i))}
-              className={`relative min-w-0 shrink-0 basis-7 overflow-hidden bg-[#FDEAF6] text-left transition-all duration-[1400ms] ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:outline-2 focus-visible:outline-[#6D45D9] motion-reduce:transition-none min-[420px]:basis-11 lg:basis-20 ${open ? "h-full grow rounded-[2rem] p-1.5 sm:rounded-[2.25rem] sm:p-3" : "h-3/5 grow-0 rounded-2xl p-1 hover:h-2/3 hover:bg-[#EFE9FD] min-[420px]:p-1.5 sm:rounded-3xl lg:p-3"}`}
+              className={`relative min-w-0 shrink-0 basis-11 overflow-hidden bg-[#FDEAF6] text-left transition-all duration-[1400ms] ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:outline-2 focus-visible:outline-[#6D45D9] motion-reduce:transition-none lg:basis-20 ${open ? "h-full grow rounded-[2rem] p-1.5 sm:rounded-[2.25rem] sm:p-3" : "h-3/5 grow-0 rounded-3xl p-1.5 hover:h-2/3 hover:bg-[#EFE9FD] max-sm:hidden lg:p-3"}`}
             >
               {open ? (
                 <span className="step-in relative flex h-full flex-col rounded-[1.65rem] bg-white/80 p-3.5 min-[420px]:p-5 sm:pr-[48%] lg:p-8 lg:pr-[48%]">
@@ -805,7 +888,7 @@ function Deck({ items, height }: { items: Point[]; height: string }) {
                   </span>
                 </span>
               ) : (
-                <span className="flex h-full items-center justify-center rounded-xl bg-gradient-to-b from-[#C9BBF5] to-[#F0B6E4] text-[#1E1248] sm:rounded-2xl">
+                <span className="flex h-full items-center justify-center rounded-2xl bg-gradient-to-b from-[#C9BBF5] to-[#F0B6E4] text-[#1E1248]">
                   <Icon size={18} className="shrink-0" />
                 </span>
               )}
@@ -1628,6 +1711,8 @@ export default function HomePage() {
         }
       `}</style>
 
+      <SectionTracker />
+
       {/* Floating navigation */}
       <header className="fixed left-0 right-0 top-3 z-50 px-3 sm:top-5 sm:px-4">
         <nav className="mx-auto flex max-w-6xl items-center justify-between gap-3 rounded-full border border-white/80 bg-white/90 px-4 py-2.5 shadow-[0_8px_35px_rgba(30,18,72,.08)] backdrop-blur-xl sm:px-7 sm:py-3">
@@ -1711,7 +1796,10 @@ export default function HomePage() {
       </header>
 
       {/* Hero */}
-      <section className="relative px-5 pb-6 pt-28 sm:px-8 sm:pb-8 sm:pt-36 lg:pt-44">
+      <section
+        id="welcome"
+        className="relative px-5 pb-6 pt-28 sm:px-8 sm:pb-8 sm:pt-36 lg:pt-44"
+      >
         <div className="pointer-events-none absolute -right-40 top-20 h-[500px] w-[500px] rounded-full bg-[#FDEAF6] blur-3xl" />
         <div className="relative mx-auto grid max-w-6xl items-center gap-10 md:grid-cols-2 md:gap-6 lg:grid-cols-[1.03fr_.97fr] lg:gap-5">
           <div className="hero-in max-w-xl">
@@ -2029,7 +2117,10 @@ export default function HomePage() {
       </section>
 
       {/* CTA */}
-      <section className="px-5 pb-6 pt-6 sm:px-8 sm:pb-10">
+      <section
+        id="get-started"
+        className="scroll-mt-24 px-5 pb-6 pt-6 sm:px-8 sm:pb-10"
+      >
         <Reveal className="mx-auto max-w-6xl overflow-hidden rounded-[30px] bg-gradient-to-br from-[#FDEAF6] via-[#F6D0EE] to-[#C9BBF5] px-6 py-14 text-center text-[#1E1248] sm:px-12 sm:py-20">
           <p className="text-xs font-bold uppercase tracking-[.18em] text-[#5632B8]">
             Make time for what matters
