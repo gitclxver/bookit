@@ -30,15 +30,20 @@ export function applyTheme(theme?: Theme | null) {
   paint(theme);
 }
 
-const LIQUID_POINTS = 180;
-const LIQUID_FRAMES = 32;
+const LIQUID = { points: 180, frames: 32, toDark: 1600, toLight: 1100 };
+const LIQUID_MOBILE = { points: 90, frames: 20, toDark: 1300, toLight: 950 };
 
-function liquidFrames(x: number, y: number, radius: number) {
+function liquidFrames(
+  x: number,
+  y: number,
+  radius: number,
+  { points: pointCount, frames: frameCount }: typeof LIQUID,
+) {
   const phase = Math.random() * Math.PI * 2;
-  return Array.from({ length: LIQUID_FRAMES + 1 }, (_, frame) => {
-    const progress = frame / LIQUID_FRAMES;
-    const points = Array.from({ length: LIQUID_POINTS }, (_, point) => {
-      const angle = (point / LIQUID_POINTS) * Math.PI * 2;
+  return Array.from({ length: frameCount + 1 }, (_, frame) => {
+    const progress = frame / frameCount;
+    const points = Array.from({ length: pointCount }, (_, point) => {
+      const angle = (point / pointCount) * Math.PI * 2;
       const drag =
         0.5 +
         0.3 * Math.sin(angle * 6 + phase + progress * 2.5) +
@@ -71,9 +76,10 @@ export function warpTheme(theme: Theme, source: Element) {
     Math.max(x, window.innerWidth - x),
     Math.max(y, window.innerHeight - y),
   );
-  const simple = window.matchMedia(
-    "(max-width: 767px), (pointer: coarse)",
-  ).matches;
+  const liquid = window.matchMedia("(max-width: 767px), (pointer: coarse)")
+    .matches
+    ? LIQUID_MOBILE
+    : LIQUID;
   const toDark = theme === "dark";
 
   root.dataset.warp = theme;
@@ -83,15 +89,13 @@ export function warpTheme(theme: Theme, source: Element) {
 
   current.ready
     .then(() => {
-      const frames = simple
-        ? [0, radius].map((r) => `circle(${r}px at ${x}px ${y}px)`)
-        : liquidFrames(x, y, radius);
+      const frames = liquidFrames(x, y, radius, liquid);
       if (!toDark) frames.reverse();
       warp = root.animate(
         { clipPath: frames },
         {
-          duration: simple ? (toDark ? 700 : 500) : toDark ? 1600 : 1100,
-          easing: simple ? "ease-in-out" : "linear",
+          duration: toDark ? liquid.toDark : liquid.toLight,
+          easing: "linear",
           fill: "both",
           pseudoElement: `::view-transition-${toDark ? "new" : "old"}(root)`,
         },
