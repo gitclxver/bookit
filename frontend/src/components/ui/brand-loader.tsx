@@ -9,19 +9,19 @@ export default function BrandLoader({ inline = false }: { inline?: boolean }) {
   return (
     <div
       role="status"
-      className={`flex flex-col items-center justify-center gap-4 text-center ${inline ? "min-h-[50vh]" : "brand-loader fixed inset-0 z-[100] bg-white"}`}
+      className={`flex flex-col items-center justify-center gap-4 text-center ${inline ? "min-h-[50vh]" : "brand-loader fixed inset-0 z-[100] bg-surface"}`}
     >
       <span className="sr-only">Loading</span>
       <span
         aria-hidden
         className="brand-flash inline-flex items-center text-5xl font-extrabold tracking-[-.07em] sm:text-6xl"
       >
-        <span className="text-[#1E1248]">Book</span>
-        <span className="text-[#6D45D9]">IT</span>
-        <span className="ml-1.5 mt-6 h-2.5 w-2.5 rounded-full bg-[#6D45D9] sm:mt-7 sm:h-3 sm:w-3" />
+        <span className="text-slate-900">Book</span>
+        <span className="text-blue-600">IT</span>
+        <span className="ml-1.5 mt-6 h-2.5 w-2.5 rounded-full bg-blue-600 sm:mt-7 sm:h-3 sm:w-3" />
       </span>
       {waking && (
-        <p className="px-4 text-sm font-medium text-[#62597F]">
+        <p className="px-4 text-sm font-medium text-slate-500">
           Waking the server, one moment.
         </p>
       )}

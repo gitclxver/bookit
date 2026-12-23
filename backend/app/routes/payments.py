@@ -4,9 +4,9 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.dependencies import get_current_provider
+from app.dependencies import BookingViewer, get_current_provider
 from app.models.entities import Provider, Customer, Booking, Payment, PaymentMethod
-from app.schemas.payment import PaymentMethodPublic, PaymentSubmit, PaymentDecision, CashPaymentIn, PaymentOut
+from app.schemas.payment import CashChoiceOut, PaymentMethodPublic, PaymentSubmit, PaymentDecision, CashPaymentIn, PaymentOut
 from app.services.booking_service import resolve_rule_for_service
 from app.services.customers import booking_email
 from app.services.email import send_booking_status_email
@@ -26,17 +26,57 @@ def public_payment_methods(username: str, db: Session = Depends(get_db)):
         )
     ).all()
 
+def _cancel_if_expired(db: Session, booking: Booking) -> None:
+    if booking.status != "PENDING_PAYMENT" or not booking.expires_at: return
+    expiry = booking.expires_at if booking.expires_at.tzinfo else booking.expires_at.replace(tzinfo=timezone.utc)
+    if expiry <= datetime.now(timezone.utc):
+        booking.status = "CANCELLED"; booking.sync_sessions(); db.commit()
+        raise HTTPException(410, "The booking payment window has expired.")
+
+@router.post("/public/bookings/{reference}/cash", response_model=CashChoiceOut)
+def choose_cash(reference: str, background_tasks: BackgroundTasks, db: Session = Depends(get_db), viewer: BookingViewer = Depends()):
+    booking = viewer.require(db.scalar(select(Booking).where(Booking.reference == reference).with_for_update()))
+    if booking.series_id: raise HTTPException(409, f"This session is part of {booking.series_reference}. Choose how to pay there.")
+    if booking.pay_in_cash: return booking
+    if booking.status not in {"PENDING_PAYMENT", "PENDING_CONFIRMATION", "CONFIRMED"} or booking.payment_status == "PAID":
+        raise HTTPException(409, "This booking is not accepting payment.")
+    if any(p.status == "AWAITING_VERIFICATION" for p in booking.payments):
+        raise HTTPException(409, "The provider is still checking a payment you sent.")
+    _cancel_if_expired(db, booking)
+    accepts_cash = db.scalar(select(PaymentMethod.id).where(PaymentMethod.provider_id == booking.provider_id, PaymentMethod.method_type == "CASH", PaymentMethod.is_active.is_(True), PaymentMethod.is_deleted.is_(False)).limit(1))
+    if not accepts_cash: raise HTTPException(400, "This provider does not take cash.")
+    booking.pay_in_cash = True
+    if booking.status == "PENDING_PAYMENT": booking.status = "PENDING_CONFIRMATION"
+    booking.sync_sessions()
+    audit(db, "customer", booking.customer_id, "CASH_CHOSEN", "booking", booking.id)
+    notify(db, "provider", booking.provider_id, "Paying in cash", f"{booking.customer_name} will pay cash for booking {booking.reference}.", "BOOKING")
+    provider = booking.provider
+    db.commit(); db.refresh(booking)
+    background_tasks.add_task(
+        send_booking_status_email,
+        to_email=provider.email,
+        to_provider=True,
+        recipient_name=provider.business_name,
+        provider_name=provider.business_name,
+        booking_reference=booking.reference,
+        service_name=booking.email_title,
+        booking_date=booking.date.isoformat(),
+        start_time=booking.start_time.strftime("%H:%M"),
+        status_headline="Customer Paying in Cash",
+        status_message=f"{booking.customer_name} will pay cash for booking {booking.reference}." + (" Confirm or reject it in your dashboard." if booking.status == "PENDING_CONFIRMATION" else ""),
+        booking_status=booking.status,
+        payment_status=booking.payment_status,
+    )
+    return booking
+
 @router.post("/public/bookings/{reference}/payments", response_model=PaymentOut, status_code=201)
-def submit_payment(reference: str, payload: PaymentSubmit, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
-    booking = db.scalar(select(Booking).where(Booking.reference == reference).with_for_update())
-    if not booking: raise HTTPException(404, "Booking not found.")
+def submit_payment(reference: str, payload: PaymentSubmit, background_tasks: BackgroundTasks, db: Session = Depends(get_db), viewer: BookingViewer = Depends()):
+    booking = viewer.require(db.scalar(select(Booking).where(Booking.reference == reference).with_for_update()))
     if booking.series_id: raise HTTPException(409, f"This session is part of {booking.series_reference}. Pay for all of its sessions there.")
-    if booking.status not in {"PENDING_PAYMENT", "CONFIRMED"}: raise HTTPException(409, "This booking is not accepting payment.")
-    if booking.status == "PENDING_PAYMENT" and booking.expires_at:
-        expiry = booking.expires_at if booking.expires_at.tzinfo else booking.expires_at.replace(tzinfo=timezone.utc)
-        if expiry <= datetime.now(timezone.utc):
-            booking.status = "CANCELLED"; booking.sync_sessions(); db.commit(); raise HTTPException(410, "The booking payment window has expired.")
-    method = db.scalar(select(PaymentMethod).where(PaymentMethod.id == payload.payment_method_id, PaymentMethod.provider_id == booking.provider_id, PaymentMethod.is_active.is_(True), PaymentMethod.is_deleted.is_(False)))
+    changing_from_cash = booking.pay_in_cash and booking.status == "PENDING_CONFIRMATION"
+    if booking.status not in {"PENDING_PAYMENT", "CONFIRMED"} and not changing_from_cash: raise HTTPException(409, "This booking is not accepting payment.")
+    _cancel_if_expired(db, booking)
+    method = db.scalar(select(PaymentMethod).where(PaymentMethod.id == payload.payment_method_id, PaymentMethod.provider_id == booking.provider_id, PaymentMethod.is_active.is_(True), PaymentMethod.is_deleted.is_(False), PaymentMethod.method_type != "CASH"))
     if not method: raise HTTPException(400, "Payment method is not available for this provider.")
     verified = booking.amount_paid
     pending = sum((p.amount for p in booking.payments if p.status == "AWAITING_VERIFICATION"), Decimal("0"))
@@ -46,6 +86,7 @@ def submit_payment(reference: str, payload: PaymentSubmit, background_tasks: Bac
     payment = Payment(booking_id=booking.id, payment_method_id=method.id, amount=payload.amount, currency=booking.currency,
         reference=payload.reference, proof_url=payload.proof_url, status="AWAITING_VERIFICATION")
     booking.payments.append(payment)
+    booking.pay_in_cash = False
     booking.refresh_payment_status()
     if booking.status == "PENDING_PAYMENT": booking.status = "PENDING_CONFIRMATION"
     booking.sync_sessions()

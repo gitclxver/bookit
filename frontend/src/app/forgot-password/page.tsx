@@ -15,6 +15,7 @@ import AuthLayout, {
   PRIMARY,
   SpamNote,
 } from "@/components/ui/auth-layout";
+import { TextInput } from "@/components/ui/text-input";
 
 const POINTS = [
   { Icon: Mail, text: "Open the link we email you" },
@@ -76,7 +77,8 @@ function ForgotPasswordContent() {
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-4">
         <Field label="Account email">
-          <input
+          <TextInput
+            kind="email"
             required
             type="email"
             autoComplete="email"

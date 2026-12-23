@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, ShieldAlert, X } from "lucide-react";
+import { TextInput } from "@/components/ui/text-input";
 
 export type ConfirmTone = "primary" | "success" | "warning" | "danger";
 
@@ -26,23 +27,23 @@ const TONE_STYLES: Record<
   { badge: string; button: string; Icon: typeof Info }
 > = {
   primary: {
-    badge: "bg-blue-50 text-blue-600 ring-1 ring-blue-100",
-    button: "bg-blue-600 hover:bg-blue-700 text-white shadow-sm",
+    badge: "bg-blush-50 text-blue-600",
+    button: "bg-blue-600 hover:bg-blue-700 text-white",
     Icon: Info,
   },
   success: {
-    badge: "bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100",
-    button: "bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm",
+    badge: "bg-emerald-50 text-emerald-600",
+    button: "bg-emerald-600 hover:bg-emerald-700 text-white",
     Icon: CheckCircle2,
   },
   warning: {
-    badge: "bg-amber-50 text-amber-600 ring-1 ring-amber-100",
-    button: "bg-amber-600 hover:bg-amber-700 text-white shadow-sm",
+    badge: "bg-amber-50 text-amber-600",
+    button: "bg-amber-600 hover:bg-amber-700 text-white",
     Icon: AlertTriangle,
   },
   danger: {
-    badge: "bg-red-50 text-red-600 ring-1 ring-red-100",
-    button: "bg-red-600 hover:bg-red-700 text-white shadow-sm",
+    badge: "bg-red-50 text-red-600",
+    button: "bg-red-600 hover:bg-red-700 text-white",
     Icon: ShieldAlert,
   },
 };
@@ -86,7 +87,7 @@ export default function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-slate-950/45 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 backdrop-blur-sm transition-opacity duration-200 starting:opacity-0 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
@@ -94,22 +95,22 @@ export default function ConfirmDialog({
         if (e.target === e.currentTarget && !pending) onCancel();
       }}
     >
-      <div className="w-full max-w-lg rounded-t-3xl border border-slate-200/80 bg-white p-5 shadow-[0_24px_70px_rgba(15,23,42,.24)] transition-all sm:rounded-3xl sm:p-7">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-start gap-4">
+      <div className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-surface p-6 pt-8 text-center shadow-[0_24px_60px_-20px_rgba(30,18,72,.45)] transition duration-300 ease-out motion-safe:starting:translate-y-6 motion-safe:starting:opacity-0 sm:rounded-[28px] sm:p-8">
+        <div>
+          <div>
             <div
-              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${badge}`}
+              className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full ${badge}`}
             >
-              <Icon size={21} />
+              <Icon size={24} />
             </div>
             <div>
               <h2
                 id="confirm-dialog-title"
-                className="text-lg font-bold tracking-tight text-slate-900"
+                className="mt-5 text-xl font-bold tracking-[-.6px] text-slate-900"
               >
                 {title}
               </h2>
-              <p className="mt-1.5 text-sm leading-6 text-slate-600">
+              <p className="mt-2 text-sm leading-6 text-slate-600">
                 {description}
               </p>
             </div>
@@ -120,42 +121,41 @@ export default function ConfirmDialog({
             disabled={pending}
             onClick={onCancel}
             aria-label="Close dialog"
-            className="rounded-xl p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 disabled:opacity-40"
+            className="absolute right-4 top-4 rounded-full bg-slate-50 p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-600 disabled:opacity-40"
           >
             <X size={18} />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-5">
+        <form onSubmit={handleSubmit} className="mt-6 space-y-5">
           {inputLabel && (
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-500">
-                {inputLabel}
-              </label>
-              <input
+            <label className="block text-left text-sm font-medium text-slate-700">
+              {inputLabel}
+              <TextInput
+                kind="text"
                 value={inputValue}
                 required={inputRequired}
                 onChange={(e) => setInputValue(e.target.value)}
                 placeholder={inputPlaceholder}
                 autoFocus
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:bg-surface focus:ring-4 focus:ring-blue-500/10"
               />
-            </div>
+            </label>
           )}
 
-          <div className="flex flex-col-reverse gap-2.5 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-2.5 sm:flex-row">
             <button
               type="button"
               disabled={pending}
               onClick={onCancel}
-              className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+              className="flex-1 rounded-full border border-slate-200 bg-surface px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
             >
               {cancelLabel}
             </button>
             <button
               type="submit"
               disabled={pending}
-              className={`rounded-xl px-5 py-2.5 text-sm font-semibold transition disabled:opacity-60 ${button}`}
+              className={`flex-1 rounded-full px-5 py-3 text-sm font-semibold transition disabled:opacity-60 ${button}`}
             >
               {pending ? "Working..." : confirmLabel}
             </button>

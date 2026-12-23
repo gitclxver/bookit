@@ -1,7 +1,7 @@
 from datetime import date, time
 from decimal import Decimal
 from pydantic import BaseModel, Field, model_validator
-from app.schemas.common import LocalTime, ORMModel
+from app.schemas.common import LocalTime, ORMModel, Text
 
 class AvailabilityWindowIn(BaseModel):
     weekday: int = Field(ge=0, le=6)
@@ -25,7 +25,7 @@ class AvailabilityExceptionIn(BaseModel):
     is_closed: bool = True
     start_time: LocalTime | None = None
     end_time: LocalTime | None = None
-    note: str | None = Field(default=None, max_length=255)
+    note: Text | None = Field(default=None, max_length=255)
 
     @model_validator(mode="after")
     def validate_exception(self):

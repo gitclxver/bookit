@@ -93,7 +93,7 @@ export default function DashboardPage() {
 
       <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-3xl border border-slate-200 bg-slate-200 sm:grid-cols-4">
         {stats.map(({ label, value }) => (
-          <div key={label} className="bg-white px-4 py-3 sm:px-5 sm:py-4 lg:px-7 lg:py-6">
+          <div key={label} className="bg-surface px-4 py-3 sm:px-5 sm:py-4 lg:px-7 lg:py-6">
             <dt className="text-xs text-slate-500 lg:text-sm">{label}</dt>
             <dd className="mt-0.5 truncate text-lg font-bold text-slate-900 sm:text-xl lg:mt-1 lg:text-3xl">
               {value}
@@ -122,7 +122,7 @@ export default function DashboardPage() {
       {toConfirm.length > 0 && (
         <Link
           href="/dashboard/bookings?show=confirm"
-          className="flex items-center justify-between gap-3 rounded-3xl bg-[#FDEAF6] px-5 py-4 text-sm ring-1 ring-[#F0B6E4]/40 transition hover:ring-[#F0B6E4]"
+          className="flex items-center justify-between gap-3 rounded-3xl bg-blush-50 px-5 py-4 text-sm ring-1 ring-blush-200/40 transition hover:ring-blush-200"
         >
           <span className="min-w-0">
             <strong className="block text-slate-900">
@@ -141,7 +141,7 @@ export default function DashboardPage() {
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_380px]">
         <BookingCalendar bookings={withDemo(bookings)} />
 
-        <section className="hidden rounded-3xl border border-slate-200 bg-white p-6 2xl:block">
+        <section className="hidden rounded-3xl border border-slate-200 bg-surface p-6 2xl:block">
           <h2 className="text-lg font-bold text-slate-900">Coming up</h2>
           <ul className="mt-3 divide-y divide-slate-100">
             {comingUp.map((booking) => (

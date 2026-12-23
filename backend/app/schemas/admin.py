@@ -1,7 +1,7 @@
 from datetime import date, datetime, time
 from decimal import Decimal
 from pydantic import BaseModel, EmailStr, Field
-from app.schemas.common import ORMModel
+from app.schemas.common import Email, Name, ORMModel, Password
 
 
 class AdminLogin(BaseModel):
@@ -10,9 +10,9 @@ class AdminLogin(BaseModel):
 
 
 class AdminCreate(BaseModel):
-    name: str = Field(min_length=2, max_length=120)
-    email: EmailStr
-    password: str = Field(min_length=12, max_length=128)
+    name: Name = Field(min_length=2, max_length=120)
+    email: Email
+    password: Password = Field(min_length=12, max_length=128)
     is_super: bool = False
 
 
@@ -26,7 +26,7 @@ class AdminOut(ORMModel):
 
 
 class SetPasswordIn(BaseModel):
-    password: str = Field(min_length=8, max_length=128)
+    password: Password = Field(min_length=8, max_length=128)
 
 
 class AdminUserOut(BaseModel):

@@ -26,7 +26,7 @@ function ChartCard({
   children: React.ReactNode;
 }) {
   return (
-    <figure className="flex min-w-0 flex-col rounded-3xl border border-slate-200 bg-white p-5 sm:p-6">
+    <figure className="flex min-w-0 flex-col rounded-3xl border border-slate-200 bg-surface p-5 sm:p-6">
       <figcaption>
         <h3 className="font-bold text-slate-900">{title}</h3>
         <p className="mt-0.5 text-xs text-slate-500">{note}</p>
@@ -85,7 +85,7 @@ export function ColumnChart({
               <span
                 aria-hidden
                 style={{ bottom: `calc(${(item.value / top) * 100}% + 8px)` }}
-                className={`pointer-events-none absolute z-10 whitespace-nowrap rounded-lg bg-[#1E1248] px-2.5 py-1.5 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 ${
+                className={`pointer-events-none absolute z-10 whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-xs text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 ${
                   index === 0
                     ? "left-0"
                     : index === data.length - 1

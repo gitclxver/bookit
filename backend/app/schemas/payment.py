@@ -1,17 +1,17 @@
 from datetime import datetime
 from decimal import Decimal
 from pydantic import BaseModel, Field
-from app.schemas.common import ORMModel
+from app.schemas.common import ORMModel, Phone, Text
 
 class PaymentMethodCreate(BaseModel):
-    method_type: str = Field(pattern="^(EFT|DIRECT_DEPOSIT|EWALLET|EASYWALLET|MOBILE_WALLET)$")
-    display_name: str = Field(min_length=2, max_length=100)
-    bank_name: str | None = Field(default=None, max_length=100)
-    account_holder: str | None = Field(default=None, max_length=120)
-    account_number: str | None = Field(default=None, max_length=80)
-    phone_number: str | None = Field(default=None, max_length=40)
-    branch_code: str | None = Field(default=None, max_length=40)
-    instructions: str | None = Field(default=None, max_length=5000)
+    method_type: str = Field(pattern="^(EFT|DIRECT_DEPOSIT|EWALLET|EASYWALLET|MOBILE_WALLET|CASH)$")
+    display_name: Text = Field(min_length=2, max_length=100)
+    bank_name: Text | None = Field(default=None, max_length=100)
+    account_holder: Text | None = Field(default=None, max_length=120)
+    account_number: Text | None = Field(default=None, max_length=80)
+    phone_number: Phone | None = Field(default=None, max_length=40)
+    branch_code: Text | None = Field(default=None, max_length=40)
+    instructions: Text | None = Field(default=None, max_length=5000)
 
 class PaymentMethodOut(ORMModel):
     id: int
@@ -39,16 +39,21 @@ class PaymentMethodPublic(BaseModel):
 class PaymentSubmit(BaseModel):
     payment_method_id: int
     amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
-    reference: str | None = Field(default=None, max_length=120)
+    reference: Text | None = Field(default=None, max_length=120)
     proof_url: str | None = Field(default=None, max_length=2000, pattern=r"^https://[^\s]+$")
+
+class CashChoiceOut(ORMModel):
+    reference: str
+    status: str
+    pay_in_cash: bool
 
 class CashPaymentIn(BaseModel):
     amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
-    note: str | None = Field(default=None, max_length=500)
+    note: Text | None = Field(default=None, max_length=500)
 
 class PaymentDecision(BaseModel):
     approved: bool
-    provider_note: str | None = Field(default=None, max_length=1000)
+    provider_note: Text | None = Field(default=None, max_length=1000)
 
 class PaymentOut(ORMModel):
     id: int
@@ -66,12 +71,12 @@ class PaymentOut(ORMModel):
     verified_at: datetime | None = None
 
 class PaymentMethodUpdate(BaseModel):
-    method_type: str | None = Field(default=None, pattern="^(EFT|DIRECT_DEPOSIT|EWALLET|EASYWALLET|MOBILE_WALLET)$")
-    display_name: str | None = Field(default=None, min_length=2, max_length=100)
-    bank_name: str | None = Field(default=None, max_length=100)
-    account_holder: str | None = Field(default=None, max_length=120)
-    account_number: str | None = Field(default=None, max_length=80)
-    phone_number: str | None = Field(default=None, max_length=40)
-    branch_code: str | None = Field(default=None, max_length=40)
-    instructions: str | None = Field(default=None, max_length=5000)
+    method_type: str | None = Field(default=None, pattern="^(EFT|DIRECT_DEPOSIT|EWALLET|EASYWALLET|MOBILE_WALLET|CASH)$")
+    display_name: Text | None = Field(default=None, min_length=2, max_length=100)
+    bank_name: Text | None = Field(default=None, max_length=100)
+    account_holder: Text | None = Field(default=None, max_length=120)
+    account_number: Text | None = Field(default=None, max_length=80)
+    phone_number: Phone | None = Field(default=None, max_length=40)
+    branch_code: Text | None = Field(default=None, max_length=40)
+    instructions: Text | None = Field(default=None, max_length=5000)
     is_active: bool | None = None

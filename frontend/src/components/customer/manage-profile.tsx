@@ -11,11 +11,12 @@ import {
 import BrandLoader from "@/components/ui/brand-loader";
 import PasswordInput from "@/components/ui/password-input";
 import type { CustomerProfileHint, CustomerUpdate } from "@/types/api";
+import { TextInput } from "@/components/ui/text-input";
 
 type Note = { tone: "error" | "success"; text: string } | null;
 
 const CARD =
-  "rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7";
+  "rounded-3xl border border-slate-200 bg-surface p-5 shadow-sm sm:p-7";
 const SAVE =
   "w-full rounded-full bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60 sm:w-auto";
 
@@ -133,7 +134,8 @@ function DetailsForm({
       <h2 className="text-lg font-bold text-slate-900">Your details</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="First name">
-          <input
+          <TextInput
+            kind="name"
             required
             maxLength={80}
             autoComplete="given-name"
@@ -143,7 +145,8 @@ function DetailsForm({
           />
         </Field>
         <Field label="Last name">
-          <input
+          <TextInput
+            kind="name"
             required
             maxLength={80}
             autoComplete="family-name"
@@ -154,7 +157,8 @@ function DetailsForm({
         </Field>
       </div>
       <Field label="Phone (optional)">
-        <input
+        <TextInput
+          kind="phone"
           type="tel"
           maxLength={40}
           autoComplete="tel"
@@ -165,7 +169,8 @@ function DetailsForm({
       </Field>
       <div>
         <Field label="Email">
-          <input
+          <TextInput
+            kind="email"
             required
             type="email"
             autoComplete="email"

@@ -1,19 +1,20 @@
 import re
 from urllib.parse import urlsplit
-from pydantic import BaseModel, EmailStr, Field, field_validator
-from app.schemas.common import ORMModel, Timezone
+from pydantic import BaseModel, Field, field_validator
+from app.schemas.common import Email, ORMModel, Phone, Text, Timezone
 
 class ProviderUpdate(BaseModel):
-    business_name: str | None = Field(default=None, min_length=2, max_length=120)
+    business_name: Text | None = Field(default=None, min_length=2, max_length=120)
     username: str | None = Field(default=None, min_length=3, max_length=30, pattern=r"^[a-zA-Z0-9_]+$")
-    email: EmailStr | None = None
+    email: Email | None = None
     current_password: str | None = Field(default=None, max_length=128)
-    phone: str | None = Field(default=None, max_length=40)
-    description: str | None = Field(default=None, max_length=5000)
-    location: str | None = Field(default=None, max_length=180)
+    phone: Phone | None = Field(default=None, max_length=40)
+    description: Text | None = Field(default=None, max_length=5000)
+    location: Text | None = Field(default=None, max_length=180)
     maps_url: str | None = Field(default=None, max_length=500)
     timezone: Timezone | None = None
-    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    currency: str | None = Field(default=None, min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
+    theme: str | None = Field(default=None, pattern="^(light|dark)$")
 
     @field_validator("maps_url")
     @classmethod
@@ -74,4 +75,5 @@ class ProviderOut(ORMModel):
     currency: str
     email_verified: bool = False
     awaiting_verification: bool = False
+    theme: str | None = None
     is_active: bool

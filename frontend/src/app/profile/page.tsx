@@ -37,6 +37,7 @@ import {
   bookingStatusClass,
   clock,
   endTime,
+  formatDuration,
   formatWhen,
   money,
   paymentStatusClass,
@@ -52,7 +53,10 @@ import {
   type ProfileTab,
 } from "@/components/customer/customer-tour";
 import BookingFlow from "@/components/customer/booking-flow";
-import PaymentSubmitCard from "@/components/customer/payment-submit-card";
+import PaymentSubmitCard, {
+  canPay as isPayable,
+} from "@/components/customer/payment-submit-card";
+import TrackBooking from "@/components/customer/track-booking";
 import CopyButton from "@/components/ui/copy-button";
 import PasswordInput from "@/components/ui/password-input";
 import AuthLayout, { AuthTabs, AuthTitle, SpamNote } from "@/components/ui/auth-layout";
@@ -66,9 +70,10 @@ import type {
   Notification,
   PaymentMethodPublic,
 } from "@/types/api";
+import { TextInput } from "@/components/ui/text-input";
 
 const fieldClass =
-  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500";
+  "w-full rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm outline-none focus:border-blue-500";
 
 const STATUSES = [
   "PENDING_PAYMENT",
@@ -145,12 +150,7 @@ function CustomerProfileContent() {
   const payRequest = useRef(0);
 
   // Standalone Track tab
-  const [trackRefInput, setTrackRefInput] = useState("");
-  const [standaloneTrack, setStandaloneTrack] = useState<BookingTrack | null>(
-    null,
-  );
-  const [standaloneTrackError, setStandaloneTrackError] = useState("");
-  const [standaloneTrackPending, setStandaloneTrackPending] = useState(false);
+  const [trackReference, setTrackReference] = useState("");
 
   const loadPortalData = useCallback(async (activeToken: string) => {
     const cacheKey = `customer_portal:${activeToken.slice(-16)}`;
@@ -470,23 +470,8 @@ function CustomerProfileContent() {
         return;
       }
 
-      setTrackRefInput(matchedRef);
+      setTrackReference(matchedRef);
       setTab("track");
-      setStandaloneTrackPending(true);
-      setStandaloneTrackError("");
-      try {
-        const tracked = await api.trackBooking(matchedRef);
-        setStandaloneTrack(tracked);
-      } catch (caught) {
-        setStandaloneTrack(null);
-        setStandaloneTrackError(
-          caught instanceof ApiError
-            ? caught.message
-            : "Booking reference not found.",
-        );
-      } finally {
-        setStandaloneTrackPending(false);
-      }
       return;
     }
 
@@ -506,29 +491,6 @@ function CustomerProfileContent() {
         api.markCustomerNotificationRead(token, item.id).catch(() => null),
       ),
     );
-  }
-
-  async function lookupStandaloneTrack(
-    event: React.FormEvent<HTMLFormElement>,
-  ) {
-    event.preventDefault();
-    const clean = trackRefInput.trim().toUpperCase();
-    if (!clean) return;
-    setStandaloneTrackPending(true);
-    setStandaloneTrackError("");
-    try {
-      const data = await api.trackBooking(clean);
-      setStandaloneTrack(data);
-    } catch (caught) {
-      setStandaloneTrack(null);
-      setStandaloneTrackError(
-        caught instanceof ApiError
-          ? caught.message
-          : "Booking reference not found.",
-      );
-    } finally {
-      setStandaloneTrackPending(false);
-    }
   }
 
   const customerLabel = useMemo(() => {
@@ -613,7 +575,8 @@ function CustomerProfileContent() {
                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
                   First name
                 </label>
-                <input
+                <TextInput
+                  kind="name"
                   required
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
@@ -624,7 +587,8 @@ function CustomerProfileContent() {
                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
                   Last name
                 </label>
-                <input
+                <TextInput
+                  kind="name"
                   required
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
@@ -638,7 +602,8 @@ function CustomerProfileContent() {
             <label className="mb-1.5 block text-sm font-medium text-slate-700">
               Email
             </label>
-            <input
+            <TextInput
+              kind="email"
               required
               type="email"
               value={email}
@@ -653,7 +618,8 @@ function CustomerProfileContent() {
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Phone (optional)
               </label>
-              <input
+              <TextInput
+                kind="phone"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 className={fieldClass}
@@ -753,7 +719,7 @@ function CustomerProfileContent() {
           </div>
         )}
         {/* Profile Header */}
-        <section className="flex flex-col justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:p-7">
+        <section className="flex flex-col justify-between gap-4 rounded-3xl border border-slate-200 bg-surface p-4 shadow-sm sm:flex-row sm:items-center sm:p-7">
           <div className="flex items-center gap-3.5 sm:gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-600 text-lg font-bold text-white">
               {(hint?.first_name?.[0] ?? hint?.email?.[0] ?? "C").toUpperCase()}
@@ -786,7 +752,7 @@ function CustomerProfileContent() {
             <button
               type="button"
               onClick={() => startTour(customerEmail)}
-              className="inline-flex flex-1 whitespace-nowrap items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:flex-initial"
+              className="inline-flex flex-1 whitespace-nowrap items-center justify-center gap-2 rounded-full border border-slate-200 bg-surface px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:flex-initial"
             >
               <Compass size={16} />
               Take the tour
@@ -794,7 +760,7 @@ function CustomerProfileContent() {
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex flex-1 whitespace-nowrap items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:flex-initial"
+              className="inline-flex flex-1 whitespace-nowrap items-center justify-center gap-2 rounded-full border border-slate-200 bg-surface px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:flex-initial"
             >
               <LogOut size={16} />
               Sign out
@@ -804,19 +770,19 @@ function CustomerProfileContent() {
 
         {/* Summary stats */}
         <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm sm:p-5">
             <p className="text-xs font-medium text-slate-500">Total bookings</p>
             <p className="mt-2 text-2xl font-bold text-slate-900">
               {bookings.length}
             </p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm sm:p-5">
             <p className="text-xs font-medium text-slate-500">Upcoming</p>
             <p className="mt-2 text-2xl font-bold text-blue-600">
               {upcomingCount}
             </p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm sm:p-5">
             <p className="text-xs font-medium text-slate-500">
               Awaiting payment
             </p>
@@ -824,7 +790,7 @@ function CustomerProfileContent() {
               {awaitingPaymentCount}
             </p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm sm:p-5">
             <p className="text-xs font-medium text-slate-500">
               Unread notifications
             </p>
@@ -876,7 +842,7 @@ function CustomerProfileContent() {
                 className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition last:col-span-2 sm:justify-start sm:gap-2 sm:px-4 sm:text-sm ${
                   active
                     ? "bg-blue-600 text-white"
-                    : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    : "bg-surface text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 }`}
               >
                 <Icon size={15} className="shrink-0" />
@@ -920,13 +886,13 @@ function CustomerProfileContent() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search reference, service, or notes..."
-                  className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm outline-none focus:border-blue-500"
+                  className="w-full rounded-xl border border-slate-200 bg-surface py-3 pl-10 pr-4 text-sm outline-none focus:border-blue-500"
                 />
               </div>
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500"
+                className="rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm outline-none focus:border-blue-500"
               >
                 <option value="ALL">All statuses</option>
                 {STATUSES.map((st) => (
@@ -940,7 +906,7 @@ function CustomerProfileContent() {
             {loadingData && !demo ? (
               <BrandLoader inline />
             ) : filteredBookings.length === 0 && !demo ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-surface p-12 text-center">
                 <CalendarDays size={30} className="mx-auto text-slate-300" />
                 <p className="mt-3 font-semibold text-slate-800">
                   No bookings found
@@ -971,11 +937,7 @@ function CustomerProfileContent() {
                     booking.status === "PENDING_PAYMENT" ||
                     booking.status === "PENDING_CONFIRMATION" ||
                     booking.status === "CONFIRMED";
-                  const canPay =
-                    (booking.status === "PENDING_PAYMENT" ||
-                      booking.status === "CONFIRMED") &&
-                    booking.payment_status !== "PAID" &&
-                    !booking.series_reference;
+                  const canPay = isPayable(booking);
                   const trackDetail = trackById[booking.id];
 
                   return (
@@ -983,7 +945,7 @@ function CustomerProfileContent() {
                       key={booking.id}
                       inert={isDemo}
                       data-tour={isDemo ? "customer-demo" : undefined}
-                      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
+                      className="rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm sm:p-6"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-4">
                         <div>
@@ -1031,7 +993,7 @@ function CustomerProfileContent() {
                                 booking.start_time,
                                 booking.duration_minutes,
                               )}{" "}
-                              ({booking.duration_minutes} min)
+                              ({formatDuration(booking.duration_minutes)})
                             </span>
                           </div>
                           {booking.notes && (
@@ -1085,9 +1047,9 @@ function CustomerProfileContent() {
                         className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4"
                       >
                         <a
-                          href={api.bookingCalendarUrl(booking.reference)}
+                          href={api.bookingCalendarUrl(booking)}
                           download={`${booking.reference}.ics`}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:py-2"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-surface px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:py-2"
                         >
                           <CalendarPlus size={14} />
                           Calendar (.ics)
@@ -1096,7 +1058,7 @@ function CustomerProfileContent() {
                         <button
                           type="button"
                           onClick={() => loadTrackInfo(booking)}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:py-2"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-surface px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:py-2"
                         >
                           <Info size={14} />
                           {trackDetail ? "Refresh status" : "Provider info"}
@@ -1185,7 +1147,7 @@ function CustomerProfileContent() {
                               onChange={(e) =>
                                 setRescheduleDate(e.target.value)
                               }
-                              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                              className="w-full rounded-lg border border-slate-200 bg-surface px-3 py-2 text-xs"
                             />
                           </div>
                           <div>
@@ -1199,7 +1161,7 @@ function CustomerProfileContent() {
                               onChange={(e) =>
                                 setRescheduleTime(e.target.value)
                               }
-                              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                              className="w-full rounded-lg border border-slate-200 bg-surface px-3 py-2 text-xs"
                             />
                           </div>
                           <div className="flex items-end gap-2">
@@ -1236,11 +1198,12 @@ function CustomerProfileContent() {
                             <label className="mb-1 block text-xs font-medium text-red-900">
                               Cancellation reason (optional)
                             </label>
-                            <input
+                            <TextInput
+                              kind="text"
                               value={cancelReason}
                               onChange={(e) => setCancelReason(e.target.value)}
                               placeholder="Let the provider know why..."
-                              className="w-full rounded-lg border border-red-200 bg-white px-3 py-2 text-xs"
+                              className="w-full rounded-lg border border-red-200 bg-surface px-3 py-2 text-xs"
                             />
                           </div>
                           <div className="flex gap-2">
@@ -1287,7 +1250,7 @@ function CustomerProfileContent() {
                                   setPayProviderUsername(e.target.value)
                                 }
                                 placeholder="e.g. northstar_learning"
-                                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+                                className="w-full rounded-xl border border-slate-200 bg-surface px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
                               />
                             </div>
                             <button
@@ -1325,16 +1288,9 @@ function CustomerProfileContent() {
 
                           {payMethods.length > 0 && (
                             <PaymentSubmitCard
-                              bookingReference={booking.reference}
-                              currency={booking.currency}
-                              defaultAmount={
-                                Number(booking.deposit_required) > 0
-                                  ? Number(booking.deposit_required)
-                                  : Number(booking.total_price)
-                              }
-                              depositRequired={Number(booking.deposit_required)}
+                              booking={booking}
                               methods={payMethods}
-                              onSubmitted={() => loadPortalData(token)}
+                              onChange={() => loadPortalData(token)}
                             />
                           )}
                         </div>
@@ -1363,7 +1319,7 @@ function CustomerProfileContent() {
         {tab === "notifications" && (
           <section
             data-tour="customer-notifications"
-            className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+            className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-6 sm:py-5">
               <div>
@@ -1404,7 +1360,7 @@ function CustomerProfileContent() {
                     type="button"
                     onClick={() => void handleNotificationClick(item)}
                     className={`flex w-full items-start gap-3 px-4 py-4 text-left transition hover:bg-slate-50 sm:px-6 ${
-                      item.is_read ? "bg-white" : "bg-blue-50/50"
+                      item.is_read ? "bg-surface" : "bg-blue-50/50"
                     }`}
                   >
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700">
@@ -1440,111 +1396,12 @@ function CustomerProfileContent() {
 
         {/* TAB 4: TRACK ANY BOOKING BY REFERENCE */}
         {tab === "track" && (
-          <section
-            data-tour="customer-track"
-            className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
-          >
-            <div>
-              <h2 className="text-lg font-semibold text-slate-900">
-                Track any booking reference
-              </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Check status or download a calendar invite for any booking,
-                including past guest bookings.
-              </p>
-            </div>
-
-            <form
-              onSubmit={lookupStandaloneTrack}
-              className="flex flex-col gap-3 sm:flex-row"
-            >
-              <input
-                value={trackRefInput}
-                onChange={(e) => setTrackRefInput(e.target.value)}
-                placeholder="e.g. BK-8F29A1B3C4"
-                className="flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm uppercase outline-none focus:border-blue-500"
-              />
-              <button
-                type="submit"
-                disabled={standaloneTrackPending}
-                className="rounded-full bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
-              >
-                {standaloneTrackPending ? "Looking up..." : "Track booking"}
-              </button>
-            </form>
-
-            {standaloneTrackError && (
-              <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
-                {standaloneTrackError}
-              </p>
-            )}
-
-            {standaloneTrack && (
-              <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-mono text-xs font-bold text-blue-600">
-                        {standaloneTrack.reference}
-                      </p>
-                      <CopyButton
-                        value={standaloneTrack.reference}
-                        label="Copy reference"
-                      />
-                    </div>
-                    <h3 className="mt-1 text-lg font-bold text-slate-900">
-                      {standaloneTrack.service_name}
-                    </h3>
-                    <p className="text-sm text-slate-600">
-                      with {standaloneTrack.provider_name}
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${bookingStatusClass(standaloneTrack.status)}`}
-                    >
-                      {titleCase(standaloneTrack.status)}
-                    </span>
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${paymentStatusClass(standaloneTrack.payment_status)}`}
-                    >
-                      {titleCase(standaloneTrack.payment_status)}
-                    </span>
-                  </div>
-                </div>
-                <p className="text-sm text-slate-700">
-                  {standaloneTrack.date} · {clock(standaloneTrack.start_time)} –{" "}
-                  {endTime(
-                    standaloneTrack.start_time,
-                    standaloneTrack.duration_minutes,
-                  )}{" "}
-                  · Total:{" "}
-                  <strong>
-                    {money(
-                      standaloneTrack.total_price,
-                      standaloneTrack.currency,
-                    )}
-                  </strong>
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <a
-                    href={api.bookingCalendarUrl(standaloneTrack.reference)}
-                    download={`${standaloneTrack.reference}.ics`}
-                    className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    <CalendarPlus size={14} />
-                    Add to calendar (.ics)
-                  </a>
-                  <Link
-                    href={`/book/checkout/${encodeURIComponent(standaloneTrack.reference)}`}
-                    className="inline-flex items-center gap-2 rounded-full bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
-                  >
-                    <CreditCard size={14} />
-                    Open checkout page
-                  </Link>
-                </div>
-              </div>
-            )}
+          <section data-tour="customer-track">
+            <TrackBooking
+              key={trackReference}
+              initialReference={trackReference}
+              heading="Track any booking"
+            />
           </section>
         )}
       </main>

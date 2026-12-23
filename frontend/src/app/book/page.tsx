@@ -19,11 +19,13 @@ function BookPageContent() {
     : null;
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-white">
+    <div className="relative min-h-screen overflow-x-clip bg-surface">
       <div
         aria-hidden
-        className="pointer-events-none absolute -right-40 -top-20 h-[500px] w-[500px] rounded-full bg-[#FDEAF6] blur-3xl"
-      />
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        <div className="absolute -right-40 -top-20 h-[500px] w-[500px] rounded-full bg-blush-50 blur-3xl" />
+      </div>
       <PublicNav customerSignedIn={Boolean(token)} customerLabel={customerLabel} />
 
       <main className="relative mx-auto max-w-6xl px-4 pb-16 pt-12 sm:px-6 sm:pt-16">

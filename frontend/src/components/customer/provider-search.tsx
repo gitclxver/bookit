@@ -69,11 +69,13 @@ export default function ProviderSearch({
   onChange,
   onSelect,
   pending,
+  actionLabel = "View availability",
 }: {
   value: string;
   onChange: (value: string) => void;
   onSelect: (username: string) => void;
   pending: boolean;
+  actionLabel?: string;
 }) {
   const listId = useId();
   const [open, setOpen] = useState(false);
@@ -147,7 +149,7 @@ export default function ProviderSearch({
       >
         <Search
           size={18}
-          className="absolute left-5 top-1/2 -translate-y-1/2 text-[#6D45D9]"
+          className="absolute left-5 top-1/2 -translate-y-1/2 text-blue-600"
         />
         <input
           role="combobox"
@@ -174,11 +176,11 @@ export default function ProviderSearch({
           }}
           onKeyDown={onKeyDown}
           placeholder="Search by username or business name"
-          className="h-14 w-full rounded-full border border-[#E4DBFB] bg-white pl-12 pr-5 text-base text-[#1E1248] outline-none transition placeholder:text-[#787191] focus:border-[#6D45D9] focus:ring-4 focus:ring-[#6D45D9]/10 sm:text-sm"
+          className="h-14 w-full rounded-full border border-slate-200 bg-surface pl-12 pr-5 text-base text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10 sm:text-sm"
         />
 
         {expanded && (
-          <div className="absolute inset-x-0 top-full z-30 mt-2 overflow-hidden rounded-3xl border border-[#E4DBFB] bg-white p-2 shadow-[0_24px_60px_-20px_rgba(30,18,72,.3)]">
+          <div className="absolute inset-x-0 top-full z-30 mt-2 overflow-hidden rounded-3xl border border-slate-200 bg-surface p-2 shadow-[0_24px_60px_-20px_rgba(30,18,72,.3)]">
             <ul
               id={listId}
               role="listbox"
@@ -194,16 +196,16 @@ export default function ProviderSearch({
                   onMouseDown={(event) => event.preventDefault()}
                   onMouseMove={() => setActive(i)}
                   onClick={() => choose(item.username)}
-                  className={`flex cursor-pointer items-center gap-3 rounded-2xl p-3 ${i === active ? "bg-[#EFE9FD]" : ""}`}
+                  className={`flex cursor-pointer items-center gap-3 rounded-2xl p-3 ${i === active ? "bg-slate-100" : ""}`}
                 >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#6D45D9] to-[#F0B6E4] text-sm font-bold uppercase text-white">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-blush-200 text-sm font-bold uppercase text-white">
                     {item.business_name[0]}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-bold text-[#1E1248]">
+                    <span className="block truncate text-sm font-bold text-slate-900">
                       {item.business_name}
                     </span>
-                    <span className="block truncate text-xs text-[#62597F]">
+                    <span className="block truncate text-xs text-slate-500">
                       @{item.username}
                       {item.location ? ` · ${item.location}` : ""}
                     </span>
@@ -212,7 +214,7 @@ export default function ProviderSearch({
               ))}
             </ul>
             {items.length === 0 && (
-              <p role="status" className="px-3 py-4 text-sm text-[#62597F]">
+              <p role="status" className="px-3 py-4 text-sm text-slate-500">
                 {providers
                   ? "No providers match that name."
                   : failed
@@ -226,9 +228,9 @@ export default function ProviderSearch({
       <button
         type="submit"
         disabled={pending || !term}
-        className="h-14 rounded-full bg-[#6D45D9] px-7 text-sm font-semibold text-white transition hover:bg-[#5632B8] disabled:cursor-not-allowed disabled:bg-[#C9BBF5]"
+        className="h-14 rounded-full bg-blue-600 px-7 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300"
       >
-        {pending ? "Loading..." : "View availability"}
+        {pending ? "Loading..." : actionLabel}
       </button>
     </form>
   );

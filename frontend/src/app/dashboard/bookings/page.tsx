@@ -34,11 +34,13 @@ import { SpamNote } from "@/components/ui/auth-layout";
 import BrandLoader from "@/components/ui/brand-loader";
 import ConfirmDialog, { type ConfirmTone } from "@/components/ui/confirm-dialog";
 import CopyButton from "@/components/ui/copy-button";
+import DurationInput from "@/components/ui/duration-input";
 import Modal from "@/components/ui/modal";
 import type { Booking, Service } from "@/types/api";
+import { TextArea, TextInput } from "@/components/ui/text-input";
 
 const fieldClass =
-  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
+  "w-full rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
 
 type Filter = "upcoming" | "confirm" | "past" | "all";
 
@@ -321,13 +323,14 @@ export default function BookingsPage() {
     if (
       status === "CONFIRMED" &&
       Number(booking.deposit_required) > 0 &&
+      !booking.pay_in_cash &&
       !["DEPOSIT_PAID", "PARTIALLY_PAID", "PAID"].includes(
         booking.payment_status,
       )
     ) {
       setConfirmState({
         title: `Verify deposit before confirming ${booking.reference}`,
-        description: `This booking requires a ${money(booking.deposit_required, booking.currency)} deposit (payment status: ${titleCase(booking.payment_status)}). Verify the customer's deposit in Payments once received, or share the checkout link so they can submit their payment reference.`,
+        description: `This booking requires a ${money(booking.deposit_required, booking.currency)} deposit (payment status: ${titleCase(booking.payment_status)}). Verify the customer's deposit in Payments once received, or ask them to open their booking and choose how to pay.`,
         confirmLabel: "Go to Payments",
         tone: "warning",
         onConfirm: async () => {
@@ -437,7 +440,7 @@ export default function BookingsPage() {
       )}
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex gap-1 rounded-full border border-slate-200 bg-white p-1 text-[13px] font-semibold sm:w-fit sm:text-sm">
+        <div className="flex gap-1 rounded-full border border-slate-200 bg-surface p-1 text-[13px] font-semibold sm:w-fit sm:text-sm">
           {FILTERS.map(({ id, label }) => (
             <button
               key={id}
@@ -461,7 +464,7 @@ export default function BookingsPage() {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Name, service or reference"
-            className="w-full rounded-full border border-slate-200 bg-white py-2.5 pl-11 pr-4 text-sm outline-none focus:border-blue-500"
+            className="w-full rounded-full border border-slate-200 bg-surface py-2.5 pl-11 pr-4 text-sm outline-none focus:border-blue-500"
           />
         </div>
       </div>
@@ -484,7 +487,7 @@ export default function BookingsPage() {
             <li
               key={booking.id}
               data-tour={demo ? "demo-booking" : undefined}
-              className="rounded-2xl border border-slate-200 bg-white"
+              className="rounded-2xl border border-slate-200 bg-surface"
             >
               <div className="flex flex-wrap items-center gap-x-4 gap-y-3 p-3 sm:flex-nowrap sm:p-4">
                 <button
@@ -510,6 +513,11 @@ export default function BookingsPage() {
                       {endTime(booking.start_time, booking.duration_minutes)} ·{" "}
                       {booking.service_name}
                     </span>
+                    {booking.pay_in_cash && booking.payment_status === "UNPAID" && (
+                      <span className="mt-0.5 block text-xs font-medium text-blue-700">
+                        Wants to pay cash
+                      </span>
+                    )}
                     {bookingExtras(booking) && (
                       <span className="mt-0.5 block text-xs font-medium text-blue-700">
                         {bookingExtras(booking)}
@@ -597,6 +605,13 @@ export default function BookingsPage() {
                         >
                           {titleCase(booking.payment_status)}
                         </span>
+                        {booking.pay_in_cash &&
+                          booking.payment_status !== "PAID" && (
+                            <span className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-blue-700">
+                              <Banknote size={14} />
+                              Paying cash
+                            </span>
+                          )}
                         {Number(booking.amount_paid) > 0 && (
                           <span className="mt-1 block text-xs text-slate-600">
                             {money(booking.amount_paid ?? 0, booking.currency)}{" "}
@@ -684,18 +699,8 @@ export default function BookingsPage() {
                             Mark done
                           </button>
                         )}
-                      {(booking.status === "PENDING_PAYMENT" ||
-                        booking.status === "PENDING_CONFIRMATION") && (
-                        <Link
-                          href={`/book/checkout/${encodeURIComponent(booking.reference)}`}
-                          className={SMALL_ACTION}
-                        >
-                          <CreditCard size={15} />
-                          Customer checkout
-                        </Link>
-                      )}
                       <a
-                        href={api.bookingCalendarUrl(booking.reference)}
+                        href={api.bookingCalendarUrl(booking)}
                         download={`${booking.reference}.ics`}
                         className={SMALL_ACTION}
                       >
@@ -731,7 +736,7 @@ export default function BookingsPage() {
           );
         })}
         {filtered.length === 0 && (
-          <li className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-12 text-center text-sm text-slate-500">
+          <li className="rounded-2xl border border-dashed border-slate-300 bg-surface px-5 py-12 text-center text-sm text-slate-500">
             {search ? "No bookings match your search." : "Nothing here yet."}
           </li>
         )}
@@ -752,7 +757,8 @@ export default function BookingsPage() {
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 First name *
               </label>
-              <input
+              <TextInput
+                kind="name"
                 required
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
@@ -764,7 +770,8 @@ export default function BookingsPage() {
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Last name *
               </label>
-              <input
+              <TextInput
+                kind="name"
                 required
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
@@ -776,7 +783,8 @@ export default function BookingsPage() {
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Email
               </label>
-              <input
+              <TextInput
+                kind="email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -791,7 +799,8 @@ export default function BookingsPage() {
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Phone
               </label>
-              <input
+              <TextInput
+                kind="phone"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+264 ..."
@@ -850,17 +859,10 @@ export default function BookingsPage() {
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Duration (min) *
-              </label>
-              <input
-                required
-                type="number"
-                min={5}
-                max={1440}
+              <DurationInput
+                label="Length *"
                 value={duration}
-                onChange={(e) => setDuration(Number(e.target.value))}
-                className={fieldClass}
+                onChange={setDuration}
               />
             </div>
           </div>
@@ -869,12 +871,12 @@ export default function BookingsPage() {
             <label className="mb-1.5 block text-sm font-medium text-slate-700">
               Notes
             </label>
-            <textarea
+            <TextArea
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Optional session details or customer requests..."
-              className="w-full resize-none rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+              className="w-full resize-none rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
             />
           </div>
 
@@ -884,18 +886,18 @@ export default function BookingsPage() {
             </p>
           )}
 
-          <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={() => setShowCreate(false)}
-              className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+              className="rounded-full border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={createPending || !selectedService}
-              className="rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              className="rounded-full bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
             >
               {createPending ? "Creating..." : "Create booking"}
             </button>
@@ -950,18 +952,18 @@ export default function BookingsPage() {
             </p>
           )}
 
-          <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={() => setRescheduleTarget(null)}
-              className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+              className="rounded-full border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={reschedulePending}
-              className="rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+              className="rounded-full bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
             >
               {reschedulePending ? "Saving..." : "Save new time"}
             </button>
@@ -1014,7 +1016,8 @@ export default function BookingsPage() {
               >
                 Note (optional)
               </label>
-              <input
+              <TextInput
+                kind="text"
                 id="cash-note"
                 maxLength={500}
                 value={cashNote}

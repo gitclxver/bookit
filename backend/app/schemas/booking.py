@@ -1,18 +1,18 @@
 from datetime import date, time, datetime
 from decimal import Decimal
-from pydantic import BaseModel, Field, EmailStr
-from app.schemas.common import LocalTime, ORMModel
+from pydantic import BaseModel, Field
+from app.schemas.common import Email, LocalTime, Name, ORMModel, Phone, Text
 
 class BookingCreate(BaseModel):
     service_id: int
-    first_name: str = Field(min_length=1, max_length=80)
-    last_name: str = Field(min_length=1, max_length=80)
-    email: EmailStr | None = None
-    phone: str | None = Field(default=None, max_length=40)
+    first_name: Name = Field(min_length=1, max_length=80)
+    last_name: Name = Field(min_length=1, max_length=80)
+    email: Email | None = None
+    phone: Phone | None = Field(default=None, max_length=40)
     appointment_date: date
     start_time: LocalTime
     duration_minutes: int | None = Field(default=None, gt=0, le=1440)
-    notes: str | None = Field(default=None, max_length=5000)
+    notes: Text | None = Field(default=None, max_length=5000)
     people: int = Field(default=1, ge=1, le=100)
     extra_dates: list[date] = Field(default_factory=list, max_length=11)
 
@@ -42,9 +42,17 @@ class BookingOut(ORMModel):
     people: int
     discount_name: str | None
     discount_amount: Decimal
+    pay_in_cash: bool
+    calendar_key: str
     session_number: int
     session_count: int
     series_reference: str | None
+
+class BookingCreatedOut(BookingOut):
+    access_token: str | None = None
+
+class BookingAccessIn(BaseModel):
+    contact: str = Field(min_length=3, max_length=255)
 
 class ProviderBookingOut(BookingOut):
     customer_name: str
@@ -52,7 +60,7 @@ class ProviderBookingOut(BookingOut):
     amount_paid: Decimal
 
 class BookingEmailIn(BaseModel):
-    email: EmailStr | None = None
+    email: Email | None = None
 
 class CustomerBookingOut(BookingOut):
     provider_name: str
@@ -82,12 +90,15 @@ class BookingTrackOut(BaseModel):
     discount_amount: Decimal = Decimal("0")
     series_reference: str | None = None
     sessions: list[SessionOut] = []
+    pay_in_cash: bool = False
+    calendar_key: str
+    access_token: str | None = None
 
 class CustomerBookingCreate(BaseModel):
     service_id: int
     appointment_date: date
     start_time: LocalTime
     duration_minutes: int | None = Field(default=None, gt=0, le=1440)
-    notes: str | None = Field(default=None, max_length=5000)
+    notes: Text | None = Field(default=None, max_length=5000)
     people: int = Field(default=1, ge=1, le=100)
     extra_dates: list[date] = Field(default_factory=list, max_length=11)

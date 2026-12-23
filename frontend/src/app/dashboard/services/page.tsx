@@ -12,16 +12,20 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import { money } from "@/lib/format";
+import { formatDuration, money } from "@/lib/format";
 import { useAuth } from "@/components/dashboard/auth-provider";
 import Discounts from "@/components/dashboard/discounts";
 import BrandLoader from "@/components/ui/brand-loader";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
+import DurationInput from "@/components/ui/duration-input";
 import Modal from "@/components/ui/modal";
 import type { DepositType, Service } from "@/types/api";
+import { TextArea, TextInput } from "@/components/ui/text-input";
 
 const fieldClass =
-  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
+  "w-full rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
+
+const DURATION_STEPS = [10, 15, 20, 30, 45, 60, 90, 120];
 
 const blankForm = {
   name: "",
@@ -29,6 +33,9 @@ const blankForm = {
   pricing_type: "HOURLY" as "HOURLY" | "FIXED",
   price: "150",
   duration_minutes: 60,
+  duration_step_minutes: 30,
+  flexible_duration: true,
+  max_duration_minutes: 0,
   is_active: true,
 };
 
@@ -120,6 +127,9 @@ export default function ServicesPage() {
       pricing_type: service.pricing_type,
       price: String(service.price),
       duration_minutes: service.duration_minutes,
+      duration_step_minutes: service.duration_step_minutes,
+      flexible_duration: service.flexible_duration,
+      max_duration_minutes: service.max_duration_minutes ?? 0,
       is_active: service.is_active,
       rule_override: service.rule_override
         ? {
@@ -142,6 +152,21 @@ export default function ServicesPage() {
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!token) return;
+    if (form.duration_minutes < 5) {
+      setError("Set a length of at least 5 minutes.");
+      return;
+    }
+    if (form.flexible_duration) {
+      const longest = form.max_duration_minutes;
+      if (!longest && form.pricing_type === "FIXED") {
+        setError("Set the longest booking, because the price stays the same.");
+        return;
+      }
+      if (longest && longest < form.duration_minutes) {
+        setError("The longest booking can't be shorter than the usual length.");
+        return;
+      }
+    }
     setPending(true);
     setError("");
 
@@ -159,7 +184,10 @@ export default function ServicesPage() {
       description: form.description.trim() || null,
       pricing_type: form.pricing_type,
       price: Number(form.price),
-      duration_minutes: Number(form.duration_minutes),
+      duration_minutes: form.duration_minutes,
+      duration_step_minutes: form.duration_step_minutes,
+      flexible_duration: form.flexible_duration,
+      max_duration_minutes: form.max_duration_minutes || null,
       is_active: form.is_active,
     };
 
@@ -316,7 +344,7 @@ export default function ServicesPage() {
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search services..."
-          className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm outline-none focus:border-blue-500"
+          className="w-full rounded-xl border border-slate-200 bg-surface py-3 pl-10 pr-4 text-sm outline-none focus:border-blue-500"
         />
       </div>
 
@@ -324,7 +352,7 @@ export default function ServicesPage() {
         {filtered.map((service) => (
           <div
             key={service.id}
-            className="rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-slate-300 sm:p-5"
+            className="rounded-2xl border border-slate-200 bg-surface p-4 transition hover:border-slate-300 sm:p-5"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
@@ -366,7 +394,9 @@ export default function ServicesPage() {
             <div className="mt-5 flex flex-wrap gap-4 border-t border-slate-100 pt-5">
               <div className="flex items-center gap-2 text-sm text-slate-600">
                 <Clock size={16} className="text-slate-400" />
-                {service.duration_minutes} minutes
+                {formatDuration(service.duration_minutes)}
+                {service.flexible_duration &&
+                  `, in steps of ${formatDuration(service.duration_step_minutes)}${service.max_duration_minutes ? `, up to ${formatDuration(service.max_duration_minutes)}` : ""}`}
               </div>
               <div className="flex items-center gap-2 text-sm text-slate-600">
                 <Banknote size={16} className="text-slate-400" />
@@ -408,7 +438,7 @@ export default function ServicesPage() {
         ))}
 
         {filtered.length === 0 && (
-          <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
+          <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-surface px-6 py-14 text-center">
             <p className="font-medium text-slate-700">No services found</p>
             <p className="mt-1 text-sm text-slate-500">
               Add a service to start accepting bookings.
@@ -440,7 +470,8 @@ export default function ServicesPage() {
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Service name *
               </label>
-              <input
+              <TextInput
+                kind="text"
                 required
                 minLength={2}
                 value={form.name}
@@ -462,6 +493,7 @@ export default function ServicesPage() {
                   setForm((prev) => ({
                     ...prev,
                     pricing_type: event.target.value as "HOURLY" | "FIXED",
+                    flexible_duration: event.target.value === "HOURLY",
                   }))
                 }
                 className={fieldClass}
@@ -489,24 +521,86 @@ export default function ServicesPage() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Default duration (minutes) *
-              </label>
-              <input
-                required
-                type="number"
-                min={5}
-                max={1440}
-                value={form.duration_minutes}
-                onChange={(event) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    duration_minutes: Number(event.target.value),
-                  }))
+              <DurationInput
+                label={
+                  form.flexible_duration ? "Usual length *" : "Length *"
                 }
-                className={fieldClass}
+                value={form.duration_minutes}
+                onChange={(duration_minutes) =>
+                  setForm((prev) => ({ ...prev, duration_minutes }))
+                }
               />
             </div>
+
+            <div className="flex items-end">
+              <label className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                <input
+                  type="checkbox"
+                  checked={form.flexible_duration}
+                  onChange={(event) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      flexible_duration: event.target.checked,
+                    }))
+                  }
+                  className="h-4 w-4 shrink-0 accent-blue-600"
+                />
+                <span className="text-sm font-medium text-slate-700">
+                  Customers can change the length
+                </span>
+              </label>
+            </div>
+
+            {form.flexible_duration && (
+              <div>
+                <DurationInput
+                  label={
+                    form.pricing_type === "FIXED"
+                      ? "Longest booking *"
+                      : "Longest booking"
+                  }
+                  value={form.max_duration_minutes}
+                  onChange={(max_duration_minutes) =>
+                    setForm((prev) => ({ ...prev, max_duration_minutes }))
+                  }
+                />
+                <p className="mt-1.5 text-xs text-slate-500">
+                  {form.pricing_type === "FIXED"
+                    ? "The price stays the same for any length."
+                    : "Leave at 0 for no limit."}
+                </p>
+              </div>
+            )}
+
+            {form.flexible_duration && (
+              <div>
+                <label
+                  htmlFor="duration-step"
+                  className="mb-1.5 block text-sm font-medium text-slate-700"
+                >
+                  Customers can add or remove
+                </label>
+                <select
+                  id="duration-step"
+                  value={form.duration_step_minutes}
+                  onChange={(event) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      duration_step_minutes: Number(event.target.value),
+                    }))
+                  }
+                  className={fieldClass}
+                >
+                  {[
+                    ...new Set([...DURATION_STEPS, form.duration_step_minutes]),
+                  ].map((step) => (
+                    <option key={step} value={step}>
+                      {formatDuration(step)} at a time
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div className="flex items-end">
               <label className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
@@ -531,7 +625,7 @@ export default function ServicesPage() {
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Description
               </label>
-              <textarea
+              <TextArea
                 rows={3}
                 value={form.description}
                 onChange={(event) =>
@@ -541,7 +635,7 @@ export default function ServicesPage() {
                   }))
                 }
                 placeholder="Describe what customers get during this session..."
-                className="w-full resize-none rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+                className="w-full resize-none rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
               />
             </div>
 
@@ -588,7 +682,7 @@ export default function ServicesPage() {
                               className={`flex-1 rounded-xl border px-3 py-2 text-sm font-semibold transition ${
                                 active
                                   ? "border-blue-500 bg-blue-50 text-blue-700"
-                                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                                  : "border-slate-200 bg-surface text-slate-600 hover:bg-slate-50"
                               }`}
                             >
                               {type === "PERCENT"
@@ -680,7 +774,7 @@ export default function ServicesPage() {
             </p>
           )}
 
-          <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={() => setShowModal(false)}

@@ -234,7 +234,7 @@ export function TourOverlay(props: OverlayProps) {
     <div
       className={`fixed inset-x-0 bottom-24 z-[45] flex justify-center px-4 transition duration-250 motion-safe:starting:translate-y-6 starting:opacity-0 lg:bottom-6 ${leaving ? "opacity-0" : ""}`}
     >
-      <div className="flex items-center gap-1 rounded-full bg-[#1E1248] p-1.5 text-sm font-semibold text-white shadow-xl">
+      <div className="flex items-center gap-1 rounded-full bg-ink p-1.5 text-sm font-semibold text-white shadow-xl">
         <button
           type="button"
           onClick={() => onGo(Math.min(index + 1, steps.length - 1))}
@@ -412,12 +412,12 @@ function Spotlight({
       <div
         ref={shade}
         aria-hidden
-        className="absolute inset-0 bg-[#1E1248]/60"
+        className="absolute inset-0 bg-ink/60"
       />
       <div
         ref={ring}
         aria-hidden
-        className="pointer-events-none absolute rounded-xl opacity-0 ring-4 ring-[#F0B6E4]"
+        className="pointer-events-none absolute rounded-xl opacity-0 ring-4 ring-blush-200"
       />
       <div
         ref={card}
@@ -426,7 +426,7 @@ function Spotlight({
         aria-labelledby="tour-title"
         tabIndex={-1}
         style={{ width: `min(${CARD_WIDTH}px, calc(100vw - ${GAP * 2}px))` }}
-        className="invisible absolute left-0 top-0 rounded-3xl bg-white p-5 shadow-2xl outline-none"
+        className="invisible absolute left-0 top-0 rounded-3xl bg-surface p-5 shadow-2xl outline-none"
       >
         <div className="flex items-center justify-between gap-3">
           <div aria-hidden className="flex gap-1">

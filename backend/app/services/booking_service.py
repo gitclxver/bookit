@@ -23,6 +23,12 @@ def make_booking_reference() -> str:
     return "BK-" + "".join(secrets.choice(alphabet) for _ in range(10))
 
 
+def duration_label(minutes: int) -> str:
+    hours, rest = divmod(minutes, 60)
+    parts = [f"{hours} hr" if hours else "", f"{rest} min" if rest else ""]
+    return " ".join(part for part in parts if part)
+
+
 def calculate_total(service: Service, duration_minutes: int) -> Decimal:
     amount = (
         service.price * Decimal(duration_minutes) / Decimal(60)
@@ -198,10 +204,14 @@ def create_booking(
         raise HTTPException(404, "Service not found or unavailable.")
 
     duration = service.duration_minutes
-    if payload.duration_minutes and (any_duration or service.pricing_type == "HOURLY"):
+    if payload.duration_minutes and (any_duration or service.flexible_duration):
         duration = payload.duration_minutes
         if not any_duration and duration < min(15, service.duration_minutes):
             raise HTTPException(400, "Please book at least 15 minutes.")
+        if not any_duration and service.max_duration_minutes and duration > service.max_duration_minutes:
+            raise HTTPException(400, f"The longest booking for this service is {duration_label(service.max_duration_minutes)}.")
+        if not any_duration and (duration - service.duration_minutes) % service.duration_step_minutes:
+            raise HTTPException(400, f"This service is booked in steps of {duration_label(service.duration_step_minutes)}.")
 
     # Resolve the effective rule for THIS service (per-service override or
     # provider default) and pass it to check_slot so notice/advance limits

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowRight, Menu, User, X } from "lucide-react";
 import Brand from "@/components/ui/brand";
+import ThemeToggle from "@/components/ui/theme-toggle";
 
 interface PublicNavProps {
   customerSignedIn?: boolean;
@@ -31,15 +32,15 @@ export default function PublicNav({
   ];
   const linkClass = (href: string) =>
     pathname.startsWith(href)
-      ? "bg-[#EFE9FD] text-[#6D45D9]"
-      : "text-[#62597F] hover:bg-[#F8F6FC] hover:text-[#1E1248]";
+      ? "bg-slate-100 text-blue-600"
+      : "text-slate-500 hover:bg-slate-50 hover:text-slate-900";
 
   return (
     <header className="sticky top-3 z-40 px-3 pt-3 sm:top-5 sm:px-4 sm:pt-5">
-      <nav className="mx-auto flex max-w-6xl items-center justify-between gap-3 rounded-full border border-white/80 bg-white/90 px-4 py-2.5 shadow-[0_8px_35px_rgba(30,18,72,.08)] backdrop-blur-xl sm:px-7 sm:py-3">
+      <nav className="mx-auto flex max-w-6xl items-center justify-between gap-3 rounded-full border border-surface/80 bg-surface/90 px-4 py-2.5 shadow-[0_8px_35px_rgba(30,18,72,.08)] backdrop-blur-xl sm:px-7 sm:py-3">
         <Brand />
 
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="ml-auto hidden items-center gap-2 md:flex">
           {links.map(({ href, label, icon }) => (
             <Link
               key={href}
@@ -52,7 +53,7 @@ export default function PublicNav({
           ))}
           <Link
             href="/dashboard"
-            className="group inline-flex items-center gap-2 rounded-full bg-[#1E1248] px-5 py-2.5 text-[13px] font-semibold text-white transition duration-300 hover:bg-[#6D45D9]"
+            className="group inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-[13px] font-semibold text-white transition duration-300 hover:bg-blue-600"
           >
             Provider portal
             <ArrowRight
@@ -63,19 +64,20 @@ export default function PublicNav({
           </Link>
         </div>
 
+        <ThemeToggle className="ml-auto md:ml-0" />
         <button
           type="button"
           onClick={() => setMobileOpen((v) => !v)}
           aria-label="Toggle navigation"
           aria-expanded={mobileOpen}
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-[#F8F6FC] text-[#403563] transition hover:bg-[#EFE9FD] md:hidden"
+          className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-50 text-slate-700 transition hover:bg-slate-100 md:hidden"
         >
           {mobileOpen ? <X size={18} /> : <Menu size={18} />}
         </button>
       </nav>
 
       {mobileOpen && (
-        <div className="absolute inset-x-3 top-full mt-2 space-y-1 rounded-3xl border border-[#EFE9FD] bg-white p-4 shadow-xl md:hidden">
+        <div className="absolute inset-x-3 top-full mt-2 space-y-1 rounded-3xl border border-slate-100 bg-surface p-4 shadow-xl md:hidden">
           {links.map(({ href, label, icon }) => (
             <Link
               key={href}
@@ -90,7 +92,7 @@ export default function PublicNav({
           <Link
             href="/dashboard"
             onClick={close}
-            className="mt-2 flex items-center justify-center rounded-full bg-[#1E1248] px-6 py-3.5 text-sm font-semibold text-white hover:bg-[#6D45D9]"
+            className="mt-2 flex items-center justify-center rounded-full bg-ink px-6 py-3.5 text-sm font-semibold text-white hover:bg-blue-600"
           >
             Provider portal
           </Link>

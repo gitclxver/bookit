@@ -1,3 +1,5 @@
+export type Theme = "light" | "dark";
+
 export interface TokenResponse {
   access_token: string;
   token_type: string;
@@ -23,6 +25,7 @@ export interface CustomerProfileHint {
   phone?: string | null;
   email_verified?: boolean;
   awaiting_verification?: boolean;
+  theme?: Theme | null;
 }
 
 export interface CustomerUpdated extends CustomerProfileHint {
@@ -36,6 +39,7 @@ export interface CustomerUpdate {
   email?: string;
   new_password?: string;
   current_password?: string;
+  theme?: Theme;
 }
 
 export type DepositType = "PERCENT" | "FIXED";
@@ -140,6 +144,9 @@ export interface BookingTrack extends BookingExtras {
   expires_at?: string | null;
   email_state?: "account" | "missing" | "pending" | "confirmed";
   email_hint?: string | null;
+  pay_in_cash?: boolean;
+  calendar_key?: string;
+  access_token?: string | null;
 }
 
 export type PaymentMethodType =
@@ -147,7 +154,8 @@ export type PaymentMethodType =
   | "DIRECT_DEPOSIT"
   | "EWALLET"
   | "EASYWALLET"
-  | "MOBILE_WALLET";
+  | "MOBILE_WALLET"
+  | "CASH";
 
 export interface PaymentMethodPublic {
   id: number;
@@ -196,6 +204,7 @@ export interface Provider {
   currency: string;
   email_verified?: boolean;
   awaiting_verification?: boolean;
+  theme?: Theme | null;
   is_active: boolean;
 }
 
@@ -210,6 +219,7 @@ export interface ProviderUpdate {
   maps_url?: string | null;
   timezone?: string;
   currency?: string;
+  theme?: Theme;
 }
 
 export interface BookingRules {
@@ -286,6 +296,9 @@ export interface Service {
   pricing_type: "FIXED" | "HOURLY";
   price: string;
   duration_minutes: number;
+  duration_step_minutes: number;
+  flexible_duration: boolean;
+  max_duration_minutes: number | null;
   is_active: boolean;
   rule_override: BookingRuleOverride | null;
   resolved_deposit?: string | null;
@@ -298,6 +311,9 @@ export interface ServiceInput {
   pricing_type: "FIXED" | "HOURLY";
   price: number;
   duration_minutes: number;
+  duration_step_minutes?: number;
+  flexible_duration?: boolean;
+  max_duration_minutes?: number | null;
   is_active?: boolean;
   rule_override?: BookingRuleOverrideInput | null;
   clear_rule_override?: boolean;
@@ -391,6 +407,9 @@ export interface Booking extends BookingExtras {
   amount_paid?: string;
   provider_name?: string;
   provider_username?: string;
+  pay_in_cash?: boolean;
+  calendar_key?: string;
+  access_token?: string | null;
 }
 
 export interface BookingCreateInput {

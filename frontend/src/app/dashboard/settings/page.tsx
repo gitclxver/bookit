@@ -14,6 +14,7 @@ import type {
   DepositType,
   Provider,
 } from "@/types/api";
+import { TextArea, TextInput } from "@/components/ui/text-input";
 
 const fieldClass =
   "w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
@@ -107,7 +108,7 @@ function BusinessProfileForm({
     <form
       onSubmit={saveProfile}
       data-tour="profile"
-      className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+      className="space-y-5 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-slate-900">
@@ -133,7 +134,8 @@ function BusinessProfileForm({
           <label className="mb-2 block text-sm font-medium text-slate-700">
             Business name
           </label>
-          <input
+          <TextInput
+            kind="text"
             required
             minLength={2}
             value={businessName}
@@ -146,10 +148,11 @@ function BusinessProfileForm({
             Username (public booking link)
           </label>
           <div className="relative">
-            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">
+            <span className="absolute left-3.5 top-[23px] -translate-y-1/2 text-sm font-semibold text-slate-400">
               @
             </span>
-            <input
+            <TextInput
+              kind="username"
               required
               minLength={3}
               maxLength={30}
@@ -186,7 +189,8 @@ function BusinessProfileForm({
               </button>
             )}
           </div>
-          <input
+          <TextInput
+            kind="email"
             required
             type="email"
             value={email}
@@ -212,7 +216,8 @@ function BusinessProfileForm({
           <label className="mb-2 block text-sm font-medium text-slate-700">
             Phone
           </label>
-          <input
+          <TextInput
+            kind="phone"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             className={fieldClass}
@@ -222,7 +227,8 @@ function BusinessProfileForm({
           <label className="mb-2 block text-sm font-medium text-slate-700">
             Location
           </label>
-          <input
+          <TextInput
+            kind="text"
             value={location}
             onChange={(e) => setLocation(e.target.value)}
             placeholder="e.g. 12 Independence Avenue, Windhoek"
@@ -264,7 +270,8 @@ function BusinessProfileForm({
           <label className="mb-2 block text-sm font-medium text-slate-700">
             Timezone
           </label>
-          <input
+          <TextInput
+            kind="text"
             required
             value={timezone}
             onChange={(e) => setTimezone(e.target.value)}
@@ -275,7 +282,8 @@ function BusinessProfileForm({
           <label className="mb-2 block text-sm font-medium text-slate-700">
             Currency
           </label>
-          <input
+          <TextInput
+            kind="currency"
             required
             minLength={3}
             maxLength={3}
@@ -289,7 +297,7 @@ function BusinessProfileForm({
         <label className="mb-2 block text-sm font-medium text-slate-700">
           Description
         </label>
-        <textarea
+        <TextArea
           rows={4}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
@@ -408,7 +416,7 @@ export default function SettingsPage() {
       {rules && (
         <form
           onSubmit={saveRules}
-          className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+          className="space-y-5 rounded-2xl border border-slate-200 bg-surface p-5 shadow-sm sm:p-6"
         >
           <div>
             <h2 className="text-lg font-semibold text-slate-900">
@@ -448,7 +456,7 @@ export default function SettingsPage() {
                       className={`flex-1 rounded-xl border px-4 py-3 text-sm font-semibold transition ${
                         active
                           ? "border-blue-500 bg-blue-50 text-blue-700"
-                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                          : "border-slate-200 bg-surface text-slate-600 hover:bg-slate-50"
                       }`}
                     >
                       {type === "PERCENT" ? "Percentage" : "Fixed amount"}

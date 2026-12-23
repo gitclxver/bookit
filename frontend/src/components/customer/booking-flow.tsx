@@ -11,18 +11,12 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Clock3,
-  CreditCard,
-  Info,
   MapPin,
   Minus,
   Plus,
-  Repeat,
-  Search,
   ShieldCheck,
   Timer,
   UserCheck,
-  Users,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import {
@@ -34,21 +28,17 @@ import {
 } from "@/lib/customer-session";
 import {
   bookingExtras,
-  bookingStatusClass,
   clock,
-  endTime,
+  formatDay,
+  formatDuration,
   formatWhen,
   money,
-  paymentMethodLabel,
-  paymentStatusClass,
-  titleCase,
   todayInputValue,
 } from "@/lib/format";
 import {
   applyDiscount,
   bestDiscount,
   computeDeposit,
-  depositLabel,
   discountRule,
   effectiveRuleFor,
   maxQuantity,
@@ -59,16 +49,29 @@ import { SpamNote } from "@/components/ui/auth-layout";
 import BrandLoader from "@/components/ui/brand-loader";
 import { useBackendWarmup, warmUpBackend } from "@/lib/server-warmup";
 import ProviderSearch from "@/components/customer/provider-search";
-import PaymentSubmitCard from "@/components/customer/payment-submit-card";
+import PaymentSubmitCard, {
+  canPay,
+} from "@/components/customer/payment-submit-card";
+import TrackBooking from "@/components/customer/track-booking";
+import MethodLogo from "@/components/ui/bank-logo";
+import {
+  BookingSummary,
+  FIELD,
+  HEADING,
+  PANEL,
+  PRIMARY_BUTTON,
+  SECONDARY_BUTTON,
+  StatusPills,
+} from "@/components/customer/booking-ui";
 import CopyButton from "@/components/ui/copy-button";
 import type {
   Booking,
-  BookingTrack,
   PaymentMethodPublic,
   PublicAvailability,
   PublicProvider,
   Service,
 } from "@/types/api";
+import { TextArea, TextInput } from "@/components/ui/text-input";
 
 interface BookingFlowProps {
   initialUsername?: string;
@@ -76,9 +79,6 @@ interface BookingFlowProps {
   embeddedInProfile?: boolean;
   onBooked?: (booking: Booking) => void;
 }
-
-const inputClass =
-  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
 
 export default function BookingFlow({
   initialUsername = "",
@@ -149,17 +149,6 @@ export default function BookingFlow({
   const [submitPending, setSubmitPending] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [createdBooking, setCreatedBooking] = useState<Booking | null>(null);
-
-  // Track booking state
-  const [trackRefInput, setTrackRefInput] = useState(initialReference);
-  const [trackResult, setTrackResult] = useState<BookingTrack | null>(null);
-  const [trackPending, setTrackPending] = useState(false);
-  const [trackError, setTrackError] = useState("");
-  const [trackProviderUsername, setTrackProviderUsername] = useState("");
-  const [trackPaymentMethods, setTrackPaymentMethods] = useState<
-    PaymentMethodPublic[]
-  >([]);
-  const [loadingTrackMethods, setLoadingTrackMethods] = useState(false);
 
   const [myBookings, setMyBookings] = useState<Booking[] | null>(null);
   const [myBookingsError, setMyBookingsError] = useState("");
@@ -376,62 +365,13 @@ export default function BookingFlow({
     };
   }, [initialUsername]);
 
-  const handleTrackLookup = useCallback(async (rawRef: string) => {
-    const cleanRef = rawRef.trim().toUpperCase();
-    if (!cleanRef) {
-      setTrackError("Enter your booking reference (e.g. BK-...).");
-      return;
-    }
-    setTrackPending(true);
-    setTrackError("");
-    try {
-      const result = await api.trackBooking(cleanRef);
-      setTrackResult(result);
-    } catch (caught) {
-      setTrackResult(null);
-      setTrackError(
-        caught instanceof ApiError
-          ? caught.message
-          : "Could not find a booking with that reference.",
-      );
-    } finally {
-      setTrackPending(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!initialReference) return;
-    let active = true;
-    const cleanRef = initialReference.trim().toUpperCase();
-    if (!cleanRef) return;
-    api
-      .trackBooking(cleanRef)
-      .then((result) => {
-        if (!active) return;
-        setTrackResult(result);
-        setTrackError("");
-      })
-      .catch((caught) => {
-        if (!active) return;
-        setTrackResult(null);
-        setTrackError(
-          caught instanceof ApiError
-            ? caught.message
-            : "Could not find a booking with that reference.",
-        );
-      });
-    return () => {
-      active = false;
-    };
-  }, [initialReference]);
-
   const selectedService = useMemo(
     () => services.find((item) => item.id === selectedServiceId) ?? null,
     [services, selectedServiceId],
   );
 
   const effectiveDuration = selectedService
-    ? selectedService.pricing_type === "HOURLY"
+    ? selectedService.flexible_duration
       ? durationMinutes
       : selectedService.duration_minutes
     : 60;
@@ -490,9 +430,6 @@ export default function BookingFlow({
   // These now read from the effective rule (was: provider.booking_rules only).
   const paymentWindowMinutes = effectiveRule.payment_window_minutes;
   const estimatedDeposit = computeDeposit(estimatedPrice, effectiveRule);
-  const depositShortLabel = depositLabel(effectiveRule, (n) =>
-    money(n, provider?.currency ?? "NAD"),
-  );
   const hasDeposit = estimatedDeposit > 0;
 
   // Calendar grid for visible month (only evaluated in the browser after mount)
@@ -596,31 +533,6 @@ export default function BookingFlow({
     }
   }
 
-  async function loadTrackProviderMethods(
-    event: React.FormEvent<HTMLFormElement>,
-  ) {
-    event.preventDefault();
-    const clean = trackProviderUsername.trim().replace(/^@/, "").toLowerCase();
-    if (!clean) return;
-    setLoadingTrackMethods(true);
-    setTrackError("");
-    try {
-      const methods = await api.publicPaymentMethods(clean);
-      setTrackPaymentMethods(methods);
-    } catch (caught) {
-      setTrackError(
-        caught instanceof ApiError
-          ? caught.message
-          : "Could not load payment methods for that provider.",
-      );
-    } finally {
-      setLoadingTrackMethods(false);
-    }
-  }
-
-  const effectiveTrackMethods =
-    trackPaymentMethods.length > 0 ? trackPaymentMethods : paymentMethods;
-
   return (
     <div className="space-y-6">
       {(wakeState === "waking" || syncingLive) && (
@@ -635,7 +547,7 @@ export default function BookingFlow({
       )}
       {!embeddedInProfile && (
         <div className="flex flex-col items-center gap-3 text-center">
-          <div className="grid w-full max-w-sm grid-cols-2 rounded-full border border-slate-200 bg-white p-1 shadow-sm">
+          <div className="grid w-full max-w-sm grid-cols-2 rounded-full border border-slate-200 bg-surface p-1 shadow-sm">
             <button
               type="button"
               onClick={() => setActiveTab("book")}
@@ -688,10 +600,10 @@ export default function BookingFlow({
       )}
 
       {activeTab === "track" && !embeddedInProfile ? (
-        <div className="space-y-6 rounded-[28px] border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
+        <div className="space-y-6">
           {showMyBookings && (
-            <div className="border-b border-slate-100 pb-6">
-              <h2 className="text-xl font-bold text-slate-900">
+            <div className={PANEL}>
+              <h2 className={HEADING}>
                 Your bookings
               </h2>
               {myBookingsError ? (
@@ -718,22 +630,11 @@ export default function BookingFlow({
                           </span>
                           <span className="mt-1 block text-xs text-slate-500">
                             {item.provider_name ? `${item.provider_name} · ` : ""}
-                            {item.date} at {clock(item.start_time)}
+                            {formatDay(item.date)} at {clock(item.start_time)}
                             {bookingExtras(item) && ` · ${bookingExtras(item)}`}
                           </span>
                         </span>
-                        <span className="flex shrink-0 flex-wrap gap-2 text-xs font-semibold">
-                          <span
-                            className={`rounded-full px-3 py-1 ${bookingStatusClass(item.status)}`}
-                          >
-                            {titleCase(item.status)}
-                          </span>
-                          <span
-                            className={`rounded-full px-3 py-1 ${paymentStatusClass(item.payment_status)}`}
-                          >
-                            {titleCase(item.payment_status)}
-                          </span>
-                        </span>
+                        <StatusPills booking={item} />
                       </Link>
                     </li>
                   ))}
@@ -742,191 +643,19 @@ export default function BookingFlow({
             </div>
           )}
 
-          <div>
-            <h2 className="text-xl font-bold text-slate-900">
-              {showMyBookings ? "Find another booking" : "Track your booking"}
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Enter your booking reference to check status, download a calendar
-              invite, or submit deposit payment proof.
-            </p>
-          </div>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleTrackLookup(trackRefInput);
-            }}
-            className="flex flex-col gap-3 sm:flex-row"
-          >
-            <div className="relative flex-1">
-              <Search
-                size={18}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-              />
-              <input
-                value={trackRefInput}
-                onChange={(e) => setTrackRefInput(e.target.value)}
-                placeholder="e.g. BK-8F29A1B3C4"
-                className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm uppercase outline-none focus:border-blue-500"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={trackPending}
-              className="rounded-full bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
-            >
-              {trackPending ? "Searching..." : "Find booking"}
-            </button>
-          </form>
-
-          {trackError && (
-            <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
-              {trackError}
-            </p>
-          )}
-
-          {trackResult && (
-            <div className="space-y-5 rounded-2xl border border-slate-200 bg-slate-50/50 p-5 sm:p-6">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                      Reference {trackResult.reference}
-                    </p>
-                    <CopyButton
-                      value={trackResult.reference}
-                      label="Copy reference"
-                      copiedLabel="Copied!"
-                    />
-                  </div>
-                  <h3 className="mt-1 text-lg font-bold text-slate-900">
-                    {trackResult.service_name}
-                  </h3>
-                  <p className="text-sm text-slate-600">
-                    with {trackResult.provider_name}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-semibold ${bookingStatusClass(trackResult.status)}`}
-                  >
-                    {titleCase(trackResult.status)}
-                  </span>
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-semibold ${paymentStatusClass(trackResult.payment_status)}`}
-                  >
-                    {titleCase(trackResult.payment_status)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div>
-                  <p className="text-xs text-slate-400">Date &amp; time</p>
-                  <p className="mt-1 text-sm font-semibold text-slate-800">
-                    {trackResult.date} · {clock(trackResult.start_time)} –{" "}
-                    {endTime(
-                      trackResult.start_time,
-                      trackResult.duration_minutes,
-                    )}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-400">Total price</p>
-                  <p className="mt-1 text-sm font-semibold text-slate-800">
-                    {trackResult.series_reference
-                      ? `Included in ${trackResult.series_reference}`
-                      : money(trackResult.total_price, trackResult.currency)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-400">Deposit required</p>
-                  <p className="mt-1 text-sm font-semibold text-slate-800">
-                    {money(trackResult.deposit_required, trackResult.currency)}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-                <a
-                  href={api.bookingCalendarUrl(trackResult.reference)}
-                  download={`${trackResult.reference}.ics`}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:w-auto sm:py-2.5"
-                >
-                  <CalendarPlus size={15} />
-                  Add to calendar (.ics)
-                </a>
-                <Link
-                  href={`/book/checkout/${encodeURIComponent(trackResult.reference)}`}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-blue-600 px-4 py-3 text-xs font-semibold text-white hover:bg-blue-700 sm:w-auto sm:py-2.5"
-                >
-                  <CreditCard size={15} />
-                  Open checkout page
-                </Link>
-              </div>
-
-              {!trackResult.series_reference &&
-                (trackResult.status === "PENDING_PAYMENT" ||
-                trackResult.status === "CONFIRMED") &&
-                trackResult.payment_status !== "PAID" && (
-                  <div className="space-y-4 border-t border-slate-200 pt-5">
-                    {effectiveTrackMethods.length === 0 ? (
-                      <form
-                        onSubmit={loadTrackProviderMethods}
-                        className="flex flex-col gap-3 sm:flex-row sm:items-end"
-                      >
-                        <div className="flex-1">
-                          <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                            Need to pay? Enter provider&apos;s @username to load
-                            their bank details
-                          </label>
-                          <input
-                            value={trackProviderUsername}
-                            onChange={(e) =>
-                              setTrackProviderUsername(e.target.value)
-                            }
-                            placeholder="e.g. northstar_learning"
-                            className={inputClass}
-                          />
-                        </div>
-                        <button
-                          type="submit"
-                          disabled={loadingTrackMethods}
-                          className="rounded-full bg-slate-900 px-5 py-3 text-xs font-semibold text-white hover:bg-slate-800"
-                        >
-                          {loadingTrackMethods
-                            ? "Loading..."
-                            : "Load payment methods"}
-                        </button>
-                      </form>
-                    ) : (
-                      <PaymentSubmitCard
-                        bookingReference={trackResult.reference}
-                        currency={trackResult.currency}
-                        defaultAmount={
-                          Number(trackResult.deposit_required) > 0
-                            ? Number(trackResult.deposit_required)
-                            : Number(trackResult.total_price)
-                        }
-                        depositRequired={Number(trackResult.deposit_required)}
-                        methods={effectiveTrackMethods}
-                        onSubmitted={() =>
-                          handleTrackLookup(trackResult.reference)
-                        }
-                      />
-                    )}
-                  </div>
-                )}
-            </div>
-          )}
+          <TrackBooking
+            initialReference={initialReference}
+            heading={
+              showMyBookings ? "Find another booking" : "Track your booking"
+            }
+          />
         </div>
       ) : (
         <div className="space-y-6">
           {!initialUsername && (
             <div
               data-tour="provider-search"
-              className="rounded-[28px] bg-[#FDEAF6] p-4 ring-1 ring-[#F0B6E4]/40 sm:rounded-[36px] sm:p-6">
+              className="rounded-[28px] bg-blush-50 p-4 ring-1 ring-blush-200/40 sm:rounded-[36px] sm:p-6">
               <ProviderSearch
                 value={usernameInput}
                 onChange={setUsernameInput}
@@ -951,7 +680,7 @@ export default function BookingFlow({
                       className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                         loadedUsername === item
                           ? "bg-blue-600 text-white"
-                          : "bg-white text-slate-600 hover:text-blue-600"
+                          : "bg-surface text-slate-600 hover:text-blue-600"
                       }`}
                     >
                       @{item}
@@ -971,25 +700,26 @@ export default function BookingFlow({
           {loadingProvider && <BrandLoader inline />}
 
           {!loadingProvider && provider && (
-            <div className="overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_24px_60px_-20px_rgba(30,18,72,.14)]">
-              {/* Provider banner */}
-              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 bg-slate-50/70 px-6 py-6 sm:px-8">
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-blue-600">
-                    @{provider.username}
-                  </p>
-                  <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
-                    {provider.business_name}
-                  </h2>
+            <div className="overflow-hidden rounded-[28px] border border-slate-200 bg-surface shadow-[0_24px_60px_-20px_rgba(30,18,72,.14)]">
+              <div className="flex flex-col gap-5 border-b border-slate-100 bg-blush-50 p-5 sm:flex-row sm:items-center sm:p-8">
+                <span
+                  aria-hidden
+                  className="flex h-16 w-16 shrink-0 items-center justify-center rounded-3xl bg-gradient-to-br from-blue-600 to-blush-200 text-2xl font-bold uppercase text-white"
+                >
+                  {provider.business_name[0]}
+                </span>
+                <div className="min-w-0">
+                  <h2 className={HEADING}>{provider.business_name}</h2>
                   {provider.description && (
                     <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
                       {provider.description}
                     </p>
                   )}
-                  <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500">
+                  <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600">
+                    <span>@{provider.username}</span>
                     {provider.location && (
                       <span className="inline-flex items-center gap-1.5">
-                        <MapPin size={14} className="text-slate-400" />
+                        <MapPin size={15} className="text-blue-600" />
                         {provider.location}
                       </span>
                     )}
@@ -998,341 +728,240 @@ export default function BookingFlow({
                         href={provider.maps_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:underline"
+                        className="font-semibold text-blue-600 hover:underline"
                       >
-                        <MapPin size={14} />
                         Open in Google Maps
                       </a>
                     )}
-                    <span className="inline-flex items-center gap-1.5">
-                      <Clock3 size={14} className="text-slate-400" />
-                      {provider.timezone} · {provider.currency}
-                    </span>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                  Live availability
-                </span>
               </div>
 
               {step === "confirmed" && createdBooking ? (
-                <div className="space-y-6 p-6 sm:p-8">
-                  <div className="flex flex-col items-center text-center">
-                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-                      <Check size={28} strokeWidth={2.5} />
-                    </div>
-                    <h3 className="mt-4 text-2xl font-bold text-slate-900">
-                      Booking created
-                    </h3>
-                    <p className="mt-1 text-sm text-slate-500">
-                      Save your reference code to track or pay for your booking
-                      anytime.
+                <div className="grid items-start gap-6 p-4 sm:p-8 lg:grid-cols-[1.2fr_.8fr]">
+                  <div>
+                    <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+                      <Check size={26} strokeWidth={2.5} />
+                    </span>
+                    <h3 className={`mt-4 ${HEADING}`}>Your time is held</h3>
+                    <p className="mb-6 mt-2 text-sm leading-6 text-slate-500">
+                      {createdBooking.expires_at
+                        ? `Choose how to pay the deposit before ${formatWhen(createdBooking.expires_at)}.`
+                        : `${provider.business_name} will confirm your booking.`}
                     </p>
-                  </div>
-
-                  <div className="mx-auto max-w-xl space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-5 text-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <span className="text-slate-500">Reference</span>
-                      <div className="flex items-center gap-2">
-                        <strong className="font-mono text-slate-900">
-                          {createdBooking.reference}
-                        </strong>
-                        <CopyButton
-                          value={createdBooking.reference}
-                          label="Copy reference"
-                          copiedLabel="Copied!"
-                        />
-                      </div>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <span className="text-slate-500">Service</span>
-                      <strong className="text-slate-900">
-                        {createdBooking.service_name}
-                      </strong>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <span className="text-slate-500">Appointment</span>
-                      <strong className="text-slate-900">
-                        {createdBooking.date} ·{" "}
-                        {clock(createdBooking.start_time)} –{" "}
-                        {endTime(
-                          createdBooking.start_time,
-                          createdBooking.duration_minutes,
-                        )}
-                      </strong>
-                    </div>
-                    {sessionDates.length > 1 && (
-                      <div className="flex justify-between gap-3">
-                        <span className="text-slate-500">All sessions</span>
-                        <strong className="text-right text-slate-900">
-                          {sessionDates.join(", ")}
-                        </strong>
-                      </div>
-                    )}
-                    {createdBooking.discount_name && (
-                      <div className="flex justify-between gap-3 text-emerald-700">
-                        <span>{createdBooking.discount_name}</span>
-                        <strong>
-                          -
-                          {money(
-                            createdBooking.discount_amount ?? 0,
-                            createdBooking.currency,
-                          )}
-                        </strong>
-                      </div>
-                    )}
-                    <div className="flex justify-between gap-3">
-                      <span className="text-slate-500">Status</span>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${bookingStatusClass(createdBooking.status)}`}
-                      >
-                        {titleCase(createdBooking.status)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <span className="text-slate-500">Total price</span>
-                      <strong className="text-slate-900">
-                        {money(
-                          createdBooking.total_price,
-                          createdBooking.currency,
-                        )}
-                      </strong>
-                    </div>
-                    {Number(createdBooking.deposit_required) > 0 && (
-                      <div className="flex justify-between gap-3">
-                        <span className="text-slate-500">Deposit required</span>
-                        <strong className="text-blue-700">
-                          {money(
-                            createdBooking.deposit_required,
-                            createdBooking.currency,
-                          )}
-                        </strong>
-                      </div>
-                    )}
-                    {createdBooking.expires_at && (
-                      <div className="flex justify-between gap-3">
-                        <span className="text-slate-500">
-                          Payment window ends
-                        </span>
-                        <span className="text-xs font-medium text-amber-700">
-                          {formatWhen(createdBooking.expires_at)}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="mx-auto max-w-xl space-y-5">
-                    {(createdBooking.status === "PENDING_PAYMENT" ||
-                      createdBooking.status === "CONFIRMED") && (
+                    {canPay(createdBooking, paymentMethods) && (
                       <PaymentSubmitCard
-                        bookingReference={createdBooking.reference}
-                        currency={createdBooking.currency}
-                        defaultAmount={
-                          Number(createdBooking.deposit_required) > 0
-                            ? Number(createdBooking.deposit_required)
-                            : Number(createdBooking.total_price)
-                        }
-                        depositRequired={Number(
-                          createdBooking.deposit_required,
-                        )}
+                        booking={createdBooking}
                         methods={paymentMethods}
                       />
                     )}
-
-                    <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                      <a
-                        href={api.bookingCalendarUrl(createdBooking.reference)}
-                        download={`${createdBooking.reference}.ics`}
-                        className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                      >
-                        <CalendarPlus size={16} />
-                        Add to calendar (.ics)
-                      </a>
-                      <Link
-                        href={`/book/checkout/${encodeURIComponent(createdBooking.reference)}`}
-                        className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-100"
-                      >
-                        <CreditCard size={16} />
-                        Open full checkout page
-                      </Link>
-                      {!embeddedInProfile && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setTrackRefInput(createdBooking.reference);
-                            setActiveTab("track");
-                            handleTrackLookup(createdBooking.reference);
-                          }}
-                          className="rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                        >
-                          Track booking
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCreatedBooking(null);
-                          setStep("schedule");
-                          setSelectedTime("");
-                          setCustomTime("");
-                          setNotes("");
-                        }}
-                        className="rounded-full bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
-                      >
-                        Book another slot
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCreatedBooking(null);
+                        setStep("schedule");
+                        setSelectedTime("");
+                        setCustomTime("");
+                        setNotes("");
+                      }}
+                      className={`mt-5 w-full sm:w-auto ${SECONDARY_BUTTON}`}
+                    >
+                      Book another time
+                    </button>
                   </div>
+                  <BookingSummary
+                    eyebrow={
+                      <span className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-sm">
+                          {createdBooking.reference}
+                        </span>
+                        <CopyButton value={createdBooking.reference} />
+                      </span>
+                    }
+                    service={createdBooking.service_name}
+                    provider={provider.business_name}
+                    location={provider.location}
+                    mapsUrl={provider.maps_url}
+                    date={createdBooking.date}
+                    startTime={createdBooking.start_time}
+                    duration={createdBooking.duration_minutes}
+                    people={createdBooking.people}
+                    sessions={sessionDates.slice(1).map((date) => ({
+                      key: date,
+                      label: `Then ${formatDay(date)}`,
+                    }))}
+                    lines={[
+                      ...(createdBooking.discount_name
+                        ? [
+                            {
+                              label: createdBooking.discount_name,
+                              value: `-${money(createdBooking.discount_amount ?? 0, createdBooking.currency)}`,
+                            },
+                          ]
+                        : []),
+                      ...(Number(createdBooking.deposit_required) > 0
+                        ? [
+                            {
+                              label: "Deposit",
+                              value: money(
+                                createdBooking.deposit_required,
+                                createdBooking.currency,
+                              ),
+                            },
+                          ]
+                        : []),
+                      {
+                        label: "Total",
+                        value: money(
+                          createdBooking.total_price,
+                          createdBooking.currency,
+                        ),
+                        strong: true,
+                      },
+                    ]}
+                  >
+                    <a
+                      href={api.bookingCalendarUrl(createdBooking)}
+                      download={`${createdBooking.reference}.ics`}
+                      className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-surface px-5 text-sm font-semibold text-slate-900 transition hover:bg-slate-100"
+                    >
+                      <CalendarPlus size={16} />
+                      Add to calendar
+                    </a>
+                  </BookingSummary>
                 </div>
               ) : step === "details" && selectedService ? (
-                <div className="grid gap-8 p-6 sm:p-8 md:grid-cols-[1fr_280px]">
+                <div className="grid items-start gap-6 p-4 sm:p-8 lg:grid-cols-[1.2fr_.8fr]">
                   <div>
                     <button
                       type="button"
                       onClick={() => setStep("schedule")}
-                      className="mb-5 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-blue-600"
+                      className="-ml-2 mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-sm font-semibold text-slate-500 hover:text-blue-600"
                     >
                       <ArrowLeft size={16} />
-                      Back to date &amp; time
+                      Change date or time
                     </button>
 
-                    <h3 className="text-xl font-bold text-slate-900">
-                      Confirm your details
-                    </h3>
-                    <p className="mt-1 text-sm text-slate-500">
+                    <h3 className={HEADING}>Who is this booking for?</h3>
+                    <p className="mt-2 text-sm leading-6 text-slate-500">
                       {customerToken && useSignedInAccount
-                        ? "Booking directly with your signed-in customer profile."
-                        : "No account required — just enter your contact details below."}
+                        ? `We'll use the details on your account${customerLabel ? `, ${customerLabel}` : ""}.`
+                        : "You don't need an account. We only need a way to reach you."}
                     </p>
 
                     {customerToken && (
-                      <div className="mt-4 flex flex-wrap gap-2 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
-                        <button
-                          type="button"
-                          onClick={() => setUseSignedInAccount(true)}
-                          className={`flex-1 rounded-lg px-3 py-2 ${
-                            useSignedInAccount
-                              ? "bg-white text-slate-900 shadow-sm"
-                              : "text-slate-500"
-                          }`}
-                        >
-                          Use my signed-in account
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setUseSignedInAccount(false)}
-                          className={`flex-1 rounded-lg px-3 py-2 ${
-                            !useSignedInAccount
-                              ? "bg-white text-slate-900 shadow-sm"
-                              : "text-slate-500"
-                          }`}
-                        >
-                          Book as guest
-                        </button>
+                      <div className="mt-5 grid grid-cols-2 rounded-full bg-slate-100 p-1 text-sm font-semibold">
+                        {[
+                          { label: "My account", value: true },
+                          { label: "Someone else", value: false },
+                        ].map((option) => (
+                          <button
+                            key={option.label}
+                            type="button"
+                            aria-pressed={useSignedInAccount === option.value}
+                            onClick={() => setUseSignedInAccount(option.value)}
+                            className={`min-h-11 rounded-full px-3 transition ${
+                              useSignedInAccount === option.value
+                                ? "bg-surface text-slate-900 shadow-sm"
+                                : "text-slate-500"
+                            }`}
+                          >
+                            {option.label}
+                          </button>
+                        ))}
                       </div>
                     )}
 
                     <form
                       onSubmit={handleCreateBooking}
-                      className="mt-6 space-y-4"
+                      className="mt-6 space-y-5"
                     >
                       {(!customerToken || !useSignedInAccount) && (
                         <>
                           <div className="grid gap-4 sm:grid-cols-2">
-                            <div>
-                              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                                First name *
-                              </label>
-                              <input
+                            <label className={LABEL}>
+                              First name
+                              <TextInput
+                                kind="name"
                                 required
+                                autoComplete="given-name"
                                 value={firstName}
                                 onChange={(e) => setFirstName(e.target.value)}
-                                placeholder="Alex"
-                                className={inputClass}
+                                className={`mt-1.5 ${FIELD}`}
                               />
-                            </div>
-                            <div>
-                              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                                Last name *
-                              </label>
-                              <input
+                            </label>
+                            <label className={LABEL}>
+                              Last name
+                              <TextInput
+                                kind="name"
                                 required
+                                autoComplete="family-name"
                                 value={lastName}
                                 onChange={(e) => setLastName(e.target.value)}
-                                placeholder="Smith"
-                                className={inputClass}
+                                className={`mt-1.5 ${FIELD}`}
                               />
-                            </div>
-                          </div>
-                          <div className="grid gap-4 sm:grid-cols-2">
-                            <div>
-                              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                                Email
-                              </label>
-                              <input
+                            </label>
+                            <label className={LABEL}>
+                              Email
+                              <TextInput
+                                kind="email"
                                 type="email"
+                                autoComplete="email"
+                                required={!phone.trim()}
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
                                 placeholder="you@example.com"
-                                className={inputClass}
+                                className={`mt-1.5 ${FIELD}`}
                               />
-                              <SpamNote />
-                            </div>
-                            <div>
-                              <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                                Phone
-                              </label>
-                              <input
+                            </label>
+                            <label className={LABEL}>
+                              Phone
+                              <TextInput
+                                kind="phone"
+                                type="tel"
+                                autoComplete="tel"
+                                required={!email.trim()}
                                 value={phone}
                                 onChange={(e) => setPhone(e.target.value)}
-                                placeholder="+264 ..."
-                                className={inputClass}
+                                placeholder="+264 81 123 4567"
+                                className={`mt-1.5 ${FIELD}`}
                               />
-                            </div>
+                            </label>
+                          </div>
+                          <div className="text-sm leading-6 text-slate-500">
+                            Give us at least one. You&apos;ll use it to open
+                            this booking again later.
+                            {email.trim() && <SpamNote />}
                           </div>
                         </>
                       )}
 
-                      <div>
-                        <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                          Notes for {provider.business_name} (optional)
-                        </label>
-                        <textarea
+                      <label className={`block ${LABEL}`}>
+                        Anything {provider.business_name} should know?
+                        (optional)
+                        <TextArea
                           rows={3}
                           value={notes}
                           onChange={(e) => setNotes(e.target.value)}
-                          placeholder="Any topics, questions, or details to share ahead of time..."
-                          className="w-full resize-none rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+                          className={`mt-1.5 resize-none ${FIELD}`}
                         />
-                      </div>
+                      </label>
 
-                      <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-4 text-xs leading-5 text-blue-950">
-                        <div className="flex items-start gap-2.5">
-                          <Info
-                            size={16}
-                            className="mt-0.5 shrink-0 text-blue-600"
-                          />
-                          <div className="space-y-1">
-                            <p className="font-semibold">
-                              Slot reservation &amp; checkout disclaimer
-                            </p>
-                            <p>
-                              Reserving creates your booking immediately and
-                              holds this slot.{" "}
-                              {hasDeposit
-                                ? `You will have ${paymentWindowMinutes} minutes on the next checkout page to submit your ${money(estimatedDeposit, provider.currency)} deposit details${effectiveRule.deposit_type === "FIXED" ? " (fixed deposit for this service)" : effectiveRule.deposit_percent > 0 ? ` (${effectiveRule.deposit_percent}% for this service)` : ""}.`
-                                : "No upfront deposit is required — the provider will review and confirm your booking."}{" "}
-                              Nothing is uploaded and no money is charged
-                              automatically; only your booking status is updated
-                              and notifications are sent.
-                            </p>
-                          </div>
-                        </div>
-                      </div>
+                      <p className="flex items-start gap-3 rounded-3xl bg-blush-50 p-4 text-sm leading-6 text-slate-600">
+                        <Timer
+                          size={18}
+                          className="mt-0.5 shrink-0 text-blue-600"
+                        />
+                        {hasDeposit
+                          ? `We'll hold your time for ${formatDuration(paymentWindowMinutes)} while you choose how to pay the ${money(estimatedDeposit, provider.currency)} deposit.`
+                          : `There is no deposit. ${provider.business_name} will confirm your booking.`}
+                      </p>
 
                       {submitError && (
-                        <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+                        <p
+                          role="alert"
+                          className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700"
+                        >
                           {submitError}
                         </p>
                       )}
@@ -1340,118 +969,72 @@ export default function BookingFlow({
                       <button
                         type="submit"
                         disabled={submitPending}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-blue-600 px-6 py-3.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
+                        className={`w-full ${PRIMARY_BUTTON}`}
                       >
-                        {submitPending
-                          ? "Reserving slot..."
-                          : "Reserve booking & go to checkout"}
+                        {submitPending ? "Booking..." : "Book and choose payment"}
                         <ArrowRight size={16} />
                       </button>
                     </form>
                   </div>
 
-                  <aside className="h-fit space-y-4 rounded-2xl border border-slate-100 bg-slate-50 p-5">
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                        Summary
-                      </p>
-                      <p className="mt-3 font-bold text-slate-900">
-                        {selectedService.name}
-                      </p>
-                      <p className="mt-2 flex items-center gap-2 text-sm text-slate-600">
-                        <CalendarDays size={15} className="text-slate-400" />
-                        {activeDate}
-                      </p>
-                      <p className="mt-1.5 flex items-center gap-2 text-sm text-slate-600">
-                        <Clock3 size={15} className="text-slate-400" />
-                        {chosenTime} – {endTime(chosenTime, effectiveDuration)}{" "}
-                        ({effectiveDuration} min)
-                      </p>
-                      {people > 1 && (
-                        <p className="mt-1.5 flex items-center gap-2 text-sm text-slate-600">
-                          <Users size={15} className="text-slate-400" />
-                          {people} people
-                        </p>
-                      )}
-                      {sessions > 1 && (
-                        <p className="mt-1.5 flex gap-2 text-sm text-slate-600">
-                          <Repeat
-                            size={15}
-                            className="mt-0.5 shrink-0 text-slate-400"
-                          />
-                          Then {sessionDates.slice(1).join(", ")}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="space-y-2 border-t border-slate-200 pt-4 text-sm">
-                      {discount && (
-                        <>
-                          <div className="flex justify-between">
-                            <span className="text-slate-500">Full price</span>
-                            <span className="text-slate-600">
-                              {money(fullPrice, provider.currency)}
-                            </span>
-                          </div>
-                          <div className="flex justify-between gap-3 text-emerald-700">
-                            <span>
-                              {discount.name} ({discount.percent}%)
-                            </span>
-                            <strong className="shrink-0">
-                              -{money(discountOff, provider.currency)}
-                            </strong>
-                          </div>
-                        </>
-                      )}
-                      <div className="flex justify-between">
-                        <span className="text-slate-500">Estimated total</span>
-                        <strong className="text-slate-900">
-                          {money(estimatedPrice, provider.currency)}
-                        </strong>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-slate-500">
-                          Deposit ({depositShortLabel})
-                        </span>
-                        <strong className="text-blue-700">
-                          {hasDeposit
-                            ? money(estimatedDeposit, provider.currency)
-                            : "None"}
-                        </strong>
-                      </div>
-                    </div>
-
-                    {hasDeposit && (
-                      <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
-                        <p className="inline-flex items-center gap-1.5 font-semibold">
-                          <Timer size={14} className="text-amber-700" />
-                          {paymentWindowMinutes}-minute deposit window
-                        </p>
-                        <p className="mt-1 text-[11px] leading-4 text-amber-800">
-                          Your slot stays reserved while you submit payment on
-                          the checkout page.
-                        </p>
-                      </div>
-                    )}
-
+                  <BookingSummary
+                    eyebrow="Your booking"
+                    service={selectedService.name}
+                    provider={provider.business_name}
+                    location={provider.location}
+                    date={activeDate}
+                    startTime={chosenTime}
+                    duration={effectiveDuration}
+                    people={people}
+                    sessions={sessionDates.slice(1).map((date) => ({
+                      key: date,
+                      label: `Then ${formatDay(date)}`,
+                    }))}
+                    lines={[
+                      ...(discount
+                        ? [
+                            {
+                              label: "Full price",
+                              value: money(fullPrice, provider.currency),
+                            },
+                            {
+                              label: `${discount.name} (${discount.percent}%)`,
+                              value: `-${money(discountOff, provider.currency)}`,
+                            },
+                          ]
+                        : []),
+                      {
+                        label: "Deposit",
+                        value: hasDeposit
+                          ? money(estimatedDeposit, provider.currency)
+                          : "None",
+                      },
+                      {
+                        label: "Total",
+                        value: money(estimatedPrice, provider.currency),
+                        strong: true,
+                      },
+                    ]}
+                  >
                     {paymentMethods.length > 0 && (
-                      <div className="border-t border-slate-200 pt-3">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                          Payment options at checkout
-                        </p>
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          {paymentMethods.map((m) => (
-                            <span
-                              key={m.id}
-                              className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-700"
+                      <div>
+                        <p className="text-xs text-[#C9BBF5]">You can pay with</p>
+                        <ul className="mt-2.5 space-y-2.5">
+                          {paymentMethods.map((method) => (
+                            <li
+                              key={method.id}
+                              className="flex items-center gap-3 text-sm font-semibold"
                             >
-                              {paymentMethodLabel(m.method_type)}
-                            </span>
+                              <MethodLogo method={method} />
+                              {method.method_type === "CASH"
+                                ? "Cash at your appointment"
+                                : method.display_name}
+                            </li>
                           ))}
-                        </div>
+                        </ul>
                       </div>
                     )}
-                  </aside>
+                  </BookingSummary>
                 </div>
               ) : (
                 <div className="grid md:grid-cols-[0.9fr_1.1fr]">
@@ -1474,7 +1057,9 @@ export default function BookingFlow({
                             provider.booking_rules,
                           );
                           const svcDeposit = computeDeposit(
-                            Number(svc.price),
+                            svc.pricing_type === "HOURLY"
+                              ? (Number(svc.price) * svc.duration_minutes) / 60
+                              : Number(svc.price),
                             svcRule,
                           );
                           return (
@@ -1509,7 +1094,10 @@ export default function BookingFlow({
                                 </p>
                               )}
                               <div className="mt-3 flex items-center justify-between text-xs font-semibold text-slate-600">
-                                <span>{svc.duration_minutes} min default</span>
+                                <span>
+                                  {svc.flexible_duration ? "Usually " : ""}
+                                  {formatDuration(svc.duration_minutes)}
+                                </span>
                                 <span className="text-slate-900">
                                   {money(svc.price, provider.currency)}
                                   {svc.pricing_type === "HOURLY" ? " / hr" : ""}
@@ -1520,7 +1108,7 @@ export default function BookingFlow({
                                   {svc.discounts?.map((item) => (
                                     <span
                                       key={item.id}
-                                      className="rounded-full bg-[#FDEAF6] px-2.5 py-1 text-[11px] font-semibold text-[#1E1248]"
+                                      className="rounded-full bg-blush-50 px-2.5 py-1 text-[11px] font-semibold text-slate-900"
                                     >
                                       {item.percent}% off {discountRule(item)}
                                     </span>
@@ -1548,33 +1136,28 @@ export default function BookingFlow({
                       </div>
                     )}
 
-                    {selectedService?.pricing_type === "HOURLY" && (
+                    {selectedService?.flexible_duration && (
                       <div className="mt-5 rounded-2xl bg-slate-50 p-4">
-                        <label className="block text-xs font-semibold text-slate-700">
-                          Duration (minutes)
-                        </label>
-                        <div className="mt-2 flex items-center gap-3">
-                          <input
-                            type="number"
-                            min={15}
-                            max={1440}
-                            step={15}
-                            value={durationMinutes}
-                            onChange={(e) => {
-                              setDurationMinutes(
-                                Math.max(15, Number(e.target.value) || 60),
-                              );
-                              setSelectedTime("");
-                            }}
-                            className="w-28 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500"
-                          />
-                          <span className="text-xs font-medium text-slate-600">
-                            Est. total:{" "}
-                            <strong>
-                              {money(estimatedPrice, provider.currency)}
-                            </strong>
-                          </span>
-                        </div>
+                        <Stepper
+                          label="How long?"
+                          value={durationMinutes}
+                          min={shortestDuration(selectedService)}
+                          max={longestDuration(selectedService)}
+                          step={selectedService.duration_step_minutes}
+                          format={formatDuration}
+                          onChange={(value) => {
+                            setDurationMinutes(value);
+                            setSelectedTime("");
+                          }}
+                        />
+                        <p className="mt-3 border-t border-slate-200 pt-3 text-sm text-slate-600">
+                          Price{" "}
+                          <strong className="text-slate-900">
+                            {money(visitPrice, provider.currency)}
+                          </strong>
+                          {selectedService.pricing_type === "FIXED" &&
+                            " for any length"}
+                        </p>
                       </div>
                     )}
 
@@ -1721,7 +1304,7 @@ export default function BookingFlow({
                     <div className="mt-6 border-t border-slate-100 pt-5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-sm font-bold text-slate-900">
-                          {activeDate}
+                          {activeDate && formatDay(activeDate)}
                         </p>
                         <span className="text-xs text-slate-400">
                           {daySchedule.isOpen
@@ -1759,7 +1342,7 @@ export default function BookingFlow({
                       ) : (
                         <div className="mt-3 rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
                           {daySchedule.reason ??
-                            `No available slots on this date for a ${effectiveDuration}-minute appointment. Pick another highlighted date.`}
+                            `No available slots on this date for ${formatDuration(effectiveDuration)}. Pick another highlighted date.`}
                         </div>
                       )}
 
@@ -1785,7 +1368,7 @@ export default function BookingFlow({
                         >
                           {tooFewDates
                             ? `Only ${sessionDates.length} of ${sessions} weekly sessions fit at ${chosenTime}. Pick an earlier date, another time or fewer sessions.`
-                            : `Your ${sessions} sessions at ${chosenTime}: ${sessionDates.join(", ")}. Weeks that are closed or taken are skipped.`}
+                            : `Your ${sessions} sessions at ${chosenTime}: ${sessionDates.map(formatDay).join("; ")}. Weeks that are closed or taken are skipped.`}
                         </p>
                       )}
 
@@ -1806,7 +1389,7 @@ export default function BookingFlow({
           )}
 
           {!loadingProvider && !provider && !providerError && (
-            <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center">
+            <div className="rounded-3xl border border-dashed border-slate-300 bg-surface p-10 text-center">
               <CalendarDays size={32} className="mx-auto text-blue-600" />
               <h3 className="mt-4 text-lg font-bold text-slate-900">
                 Who would you like to book?
@@ -1823,19 +1406,45 @@ export default function BookingFlow({
   );
 }
 
+const LABEL = "text-sm font-medium text-slate-700";
+
+function shortestDuration(service: Service) {
+  const step = service.duration_step_minutes;
+  const least = Math.min(15, service.duration_minutes);
+  return (
+    service.duration_minutes -
+    Math.floor((service.duration_minutes - least) / step) * step
+  );
+}
+
+function longestDuration(service: Service) {
+  const step = service.duration_step_minutes;
+  const most = service.max_duration_minutes ?? 1440;
+  return (
+    service.duration_minutes +
+    Math.floor((most - service.duration_minutes) / step) * step
+  );
+}
+
 function Stepper({
   label,
   value,
+  min = 1,
   max,
+  step = 1,
+  format = String,
   onChange,
 }: {
   label: string;
   value: number;
+  min?: number;
   max: number;
+  step?: number;
+  format?: (value: number) => string;
   onChange: (value: number) => void;
 }) {
   const button =
-    "flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:border-blue-400 disabled:opacity-40";
+    "flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-surface text-slate-700 transition hover:border-blue-400 disabled:opacity-40";
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="text-sm font-semibold text-slate-700">{label}</span>
@@ -1843,20 +1452,20 @@ function Stepper({
         <button
           type="button"
           aria-label={`Fewer: ${label}`}
-          disabled={value <= 1}
-          onClick={() => onChange(value - 1)}
+          disabled={value - step < min}
+          onClick={() => onChange(value - step)}
           className={button}
         >
           <Minus size={16} />
         </button>
-        <output className="w-9 text-center text-sm font-bold text-slate-900">
-          {value}
+        <output className="min-w-9 px-1 text-center text-sm font-bold text-slate-900">
+          {format(value)}
         </output>
         <button
           type="button"
           aria-label={`More: ${label}`}
-          disabled={value >= max}
-          onClick={() => onChange(value + 1)}
+          disabled={value + step > max}
+          onClick={() => onChange(value + step)}
           className={button}
         >
           <Plus size={16} />

@@ -8,9 +8,10 @@ import { money } from "@/lib/format";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 import Modal from "@/components/ui/modal";
 import type { Discount, Service } from "@/types/api";
+import { TextInput } from "@/components/ui/text-input";
 
 const fieldClass =
-  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
+  "w-full rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
 
 const TYPES = [
   { id: "group", label: "Group", hint: "Several people, one visit", Icon: Users, name: "Group discount" },
@@ -139,7 +140,7 @@ export default function Discounts({
   return (
     <section
       data-tour="discounts"
-      className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6"
+      className="rounded-2xl border border-slate-200 bg-surface p-4 sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -193,7 +194,7 @@ export default function Discounts({
                 type="button"
                 aria-label={`Edit ${item.name}`}
                 onClick={() => edit(item)}
-                className="rounded-lg p-2.5 text-slate-500 hover:bg-white hover:text-slate-900"
+                className="rounded-lg p-2.5 text-slate-500 hover:bg-surface hover:text-slate-900"
               >
                 <Pencil size={16} />
               </button>
@@ -201,7 +202,7 @@ export default function Discounts({
                 type="button"
                 aria-label={`Remove ${item.name}`}
                 onClick={() => setRemoving(item)}
-                className="rounded-lg p-2.5 text-slate-500 hover:bg-white hover:text-red-700"
+                className="rounded-lg p-2.5 text-slate-500 hover:bg-surface hover:text-red-700"
               >
                 <Trash2 size={16} />
               </button>
@@ -243,7 +244,8 @@ export default function Discounts({
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block text-sm font-medium text-slate-700">
                 Name customers see
-                <input
+                <TextInput
+                  kind="text"
                   required
                   minLength={2}
                   maxLength={80}

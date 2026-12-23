@@ -43,7 +43,7 @@ export function BottomNav({ onMore }: { onMore: () => void }) {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 flex gap-1 border-t border-slate-200 bg-white px-2 pt-1.5 pb-[max(.375rem,env(safe-area-inset-bottom))] lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 flex gap-1 border-t border-slate-200 bg-surface px-2 pt-1.5 pb-[max(.375rem,env(safe-area-inset-bottom))] lg:hidden"
     >
       {main.map(({ href, label, icon: Icon }) => (
         <Link
@@ -86,7 +86,7 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-60 flex-col border-r border-slate-200 bg-white transition-transform duration-200 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-60 flex-col border-r border-slate-200 bg-surface transition-transform duration-200 lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >

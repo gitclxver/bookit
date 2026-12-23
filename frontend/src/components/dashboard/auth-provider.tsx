@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { api } from "@/lib/api";
+import { applyTheme } from "@/lib/theme";
 import type { Provider } from "@/types/api";
 
 const TOKEN_KEY = "bookit_access_token";
@@ -42,7 +43,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setToken(saved);
         return api.me(saved);
       })
-      .then(setProvider)
+      .then((next) => {
+        setProvider(next);
+        applyTheme(next.theme);
+      })
       .catch(() => {
         window.localStorage.removeItem(TOKEN_KEY);
         setToken(null);
@@ -55,6 +59,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     window.localStorage.setItem(TOKEN_KEY, nextToken);
     setToken(nextToken);
     setProvider(nextProvider);
+    applyTheme(nextProvider.theme);
   }, []);
 
   const refreshProvider = useCallback(async () => {

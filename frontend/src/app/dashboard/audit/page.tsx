@@ -111,6 +111,12 @@ function describe(
         title: `${who} says they paid ${amount}`,
         detail: slot,
       };
+    case "CASH_CHOSEN":
+      return {
+        icon: Banknote,
+        title: `${who} chose to pay cash`,
+        detail: slot,
+      };
     case "CASH_RECORDED":
       return {
         icon: Banknote,
@@ -224,7 +230,7 @@ function Statistics({
         <h2 className="text-lg font-bold text-slate-900 lg:text-xl">
           Statistics
         </h2>
-        <div className="flex rounded-full border border-slate-200 bg-white p-1 text-sm font-semibold">
+        <div className="flex rounded-full border border-slate-200 bg-surface p-1 text-sm font-semibold">
           {PERIODS.map((count) => (
             <button
               key={count}
@@ -241,7 +247,7 @@ function Statistics({
 
       <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-3xl border border-slate-200 bg-slate-200 lg:grid-cols-4">
         {figures.map(({ label, value }) => (
-          <div key={label} className="bg-white px-4 py-3 sm:px-6 sm:py-5">
+          <div key={label} className="bg-surface px-4 py-3 sm:px-6 sm:py-5">
             <dt className="text-xs text-slate-500 lg:text-sm">{label}</dt>
             <dd className="mt-1 truncate text-lg font-bold text-slate-900 sm:text-2xl">
               {value}
@@ -344,7 +350,7 @@ export default function ActivityPage() {
         </p>
       )}
 
-      <section className="rounded-3xl border border-slate-200 bg-white">
+      <section className="rounded-3xl border border-slate-200 bg-surface">
         <ul className="divide-y divide-slate-100">
           {(showAll ? logs : logs.slice(0, SHOWN)).map((log) => {
             const payment =

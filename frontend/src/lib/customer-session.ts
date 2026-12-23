@@ -1,12 +1,14 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { applyTheme } from "@/lib/theme";
 import type { CustomerProfileHint } from "@/types/api";
 
 const CUSTOMER_TOKEN_KEY = "bookit_customer_token";
 const CUSTOMER_HINT_KEY = "bookit_customer_hint";
 const PROVIDER_TOKEN_KEY = "bookit_access_token";
 const RECENT_PROVIDERS_KEY = "bookit_recent_providers";
+const BOOKING_ACCESS_KEY = "bookit_booking_access:";
 const SESSION_EVENT = "bookit-customer-session-change";
 
 function emitSessionChange() {
@@ -68,6 +70,34 @@ function getRecentProvidersRaw(): string {
     return window.localStorage.getItem(RECENT_PROVIDERS_KEY) ?? "[]";
   } catch {
     return "[]";
+  }
+}
+
+export function getBookingAccess(reference: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.sessionStorage.getItem(BOOKING_ACCESS_KEY + reference);
+  } catch {
+    return null;
+  }
+}
+
+export function saveBookingAccess(booking: {
+  reference: string;
+  series_reference?: string | null;
+  access_token?: string | null;
+}) {
+  if (typeof window === "undefined" || !booking.access_token) return;
+  try {
+    for (const reference of [booking.reference, booking.series_reference]) {
+      if (reference)
+        window.sessionStorage.setItem(
+          BOOKING_ACCESS_KEY + reference,
+          booking.access_token,
+        );
+    }
+  } catch {
+    return;
   }
 }
 
@@ -134,6 +164,7 @@ export function saveCustomerSession(
     window.localStorage.setItem(CUSTOMER_TOKEN_KEY, token);
     if (hint) {
       window.localStorage.setItem(CUSTOMER_HINT_KEY, JSON.stringify(hint));
+      applyTheme(hint.theme);
     }
     emitSessionChange();
   } catch {

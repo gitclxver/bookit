@@ -130,7 +130,7 @@ function TimeGrid({
             <div
               aria-hidden
               style={{ top: nowTop }}
-              className="absolute inset-x-0 z-10 h-0.5 bg-[#F0B6E4]"
+              className="absolute inset-x-0 z-10 h-0.5 bg-blush-200"
             />
           )}
           {layOut(byDay(day)).map(({ booking, lane, lanes }) => {
@@ -189,7 +189,7 @@ export default function BookingCalendar({ bookings }: { bookings: Booking[] }) {
   return (
     <section
       data-tour="calendar"
-      className="rounded-3xl border border-slate-200 bg-white p-3 sm:p-6"
+      className="rounded-3xl border border-slate-200 bg-surface p-3 sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="px-1">

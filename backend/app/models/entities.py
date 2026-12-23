@@ -6,6 +6,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
+from app.security import create_calendar_key
 
 
 class Provider(Base):
@@ -24,6 +25,7 @@ class Provider(Base):
     currency: Mapped[str] = mapped_column(String(3), default="NAD", nullable=False)
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     awaiting_verification: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    theme: Mapped[str | None] = mapped_column(String(5))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -54,6 +56,7 @@ class Customer(Base):
     password_hash: Mapped[str | None] = mapped_column(String(255))
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     awaiting_verification: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    theme: Mapped[str | None] = mapped_column(String(5))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -80,6 +83,11 @@ class Service(Base):
     pricing_type: Mapped[str] = mapped_column(String(10), nullable=False)  # FIXED or HOURLY
     price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     duration_minutes: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
+    duration_step_minutes: Mapped[int] = mapped_column(Integer, default=30, server_default="30", nullable=False)
+    flexible_duration: Mapped[bool] = mapped_column(
+        Boolean, default=lambda context: context.get_current_parameters()["pricing_type"] == "HOURLY", nullable=False
+    )
+    max_duration_minutes: Mapped[int | None] = mapped_column(Integer)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -225,7 +233,7 @@ class PaymentMethod(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     provider_id: Mapped[int] = mapped_column(ForeignKey("providers.id", ondelete="CASCADE"), index=True)
-    method_type: Mapped[str] = mapped_column(String(30), nullable=False)  # EFT, DIRECT_DEPOSIT, EWALLET, EASYWALLET, MOBILE_WALLET
+    method_type: Mapped[str] = mapped_column(String(30), nullable=False)  # EFT, DIRECT_DEPOSIT, EWALLET, EASYWALLET, MOBILE_WALLET, CASH
     display_name: Mapped[str] = mapped_column(String(100), nullable=False)
     bank_name: Mapped[str | None] = mapped_column(String(100))
     account_holder: Mapped[str | None] = mapped_column(String(120))
@@ -240,7 +248,7 @@ class PaymentMethod(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "method_type IN ('EFT', 'DIRECT_DEPOSIT', 'EWALLET', 'EASYWALLET', 'MOBILE_WALLET')",
+            "method_type IN ('EFT', 'DIRECT_DEPOSIT', 'EWALLET', 'EASYWALLET', 'MOBILE_WALLET', 'CASH')",
             name="ck_payment_method_type",
         ),
     )
@@ -263,6 +271,7 @@ class Booking(Base):
     deposit_required: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, nullable=False)
     status: Mapped[str] = mapped_column(String(30), default="PENDING_PAYMENT", nullable=False)
     payment_status: Mapped[str] = mapped_column(String(30), default="UNPAID", nullable=False)
+    pay_in_cash: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     notes: Mapped[str | None] = mapped_column(Text)
     cancellation_reason: Mapped[str | None] = mapped_column(Text)
@@ -305,6 +314,10 @@ class Booking(Base):
     @property
     def series_reference(self) -> str | None:
         return self.series.reference if self.series_id else None
+
+    @property
+    def calendar_key(self) -> str:
+        return create_calendar_key(self.reference)
 
     @property
     def email_title(self) -> str:

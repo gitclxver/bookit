@@ -7,6 +7,7 @@ import { clock, todayInputValue } from "@/lib/format";
 import { useAuth } from "@/components/dashboard/auth-provider";
 import BrandLoader from "@/components/ui/brand-loader";
 import type { AvailabilityWindow, PublicException } from "@/types/api";
+import { TextInput } from "@/components/ui/text-input";
 
 type DayKey =
   | "MONDAY"
@@ -151,7 +152,7 @@ function daysToWindows(days: DayAvailability[]) {
 }
 
 const CLOCK_FIELD =
-  "min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 sm:w-28 sm:flex-none";
+  "min-w-0 flex-1 rounded-xl border border-slate-200 bg-surface px-3 py-2.5 text-sm outline-none focus:border-blue-500 sm:w-28 sm:flex-none";
 
 const longDate = (value: string) =>
   new Date(`${value}T12:00:00`).toLocaleDateString("en", {
@@ -324,7 +325,7 @@ export default function AvailabilityPage() {
                         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${day.isAvailable ? "bg-blue-600" : "bg-slate-300"}`}
                       >
                         <span
-                          className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${day.isAvailable ? "translate-x-6" : "translate-x-1"}`}
+                          className={`inline-block h-4 w-4 rounded-full bg-surface shadow-sm transition-transform ${day.isAvailable ? "translate-x-6" : "translate-x-1"}`}
                         />
                       </button>
                       <span
@@ -475,17 +476,17 @@ export default function AvailabilityPage() {
       <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 xl:grid-cols-2">
         <section
           data-tour="hours"
-          className="rounded-3xl border border-slate-200 bg-white"
+          className="rounded-3xl border border-slate-200 bg-surface"
         >
           {dayRows(days.slice(0, 4))}
         </section>
 
         <div className="space-y-4 sm:space-y-6">
-        <section className="rounded-3xl border border-slate-200 bg-white">
+        <section className="rounded-3xl border border-slate-200 bg-surface">
           {dayRows(days.slice(4))}
         </section>
 
-        <section className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-6">
+        <section className="rounded-3xl border border-slate-200 bg-surface p-4 sm:p-6">
           <h2 className="text-lg font-bold text-slate-900">
             Days off and special hours
           </h2>
@@ -538,7 +539,8 @@ export default function AvailabilityPage() {
                 />
               </div>
             )}
-            <input
+            <TextInput
+              kind="text"
               aria-label="Note"
               maxLength={255}
               value={exceptionNote}
@@ -592,7 +594,7 @@ export default function AvailabilityPage() {
       </div>
 
       {dirty && (
-        <div className="sticky bottom-20 z-20 mx-auto flex max-w-xl items-center gap-2 rounded-full bg-[#1E1248] p-1.5 pl-5 text-sm text-white shadow-xl transition duration-300 starting:translate-y-4 starting:opacity-0 lg:bottom-6">
+        <div className="sticky bottom-20 z-20 mx-auto flex max-w-xl items-center gap-2 rounded-full bg-ink p-1.5 pl-5 text-sm text-white shadow-xl transition duration-300 starting:translate-y-4 starting:opacity-0 lg:bottom-6">
           <span className="min-w-0 flex-1 truncate">
             {isValid ? "Unsaved changes" : "Fix the times in red"}
           </span>

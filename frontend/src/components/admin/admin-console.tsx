@@ -12,10 +12,12 @@ import {
   titleCase,
 } from "@/lib/format";
 import Brand from "@/components/ui/brand";
+import ThemeToggle from "@/components/ui/theme-toggle";
 import BrandLoader from "@/components/ui/brand-loader";
 import Modal from "@/components/ui/modal";
 import PasswordInput from "@/components/ui/password-input";
 import type { Admin, AdminBooking, AdminUser } from "@/types/api";
+import { TextInput } from "@/components/ui/text-input";
 
 const TOKEN_KEY = "bookit_admin_token";
 const PAGE_SIZE = 25;
@@ -32,11 +34,11 @@ type Listing =
   | { tab: "admins"; items: Admin[]; total: number };
 
 const field =
-  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500";
+  "w-full rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm outline-none focus:border-blue-500";
 const primary =
   "inline-flex items-center justify-center gap-2 rounded-full bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60";
 const secondary =
-  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-slate-50 disabled:opacity-40";
+  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-surface px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-slate-50 disabled:opacity-40";
 const cell = "px-4 py-3.5 align-middle";
 
 const errorText = (caught: unknown) =>
@@ -104,10 +106,10 @@ function AdminLogin({
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#FDEAF6] px-4 py-10">
+    <main className="flex min-h-screen items-center justify-center bg-blush-50 px-4 py-10">
       <form
         onSubmit={submit}
-        className="w-full max-w-md rounded-[28px] bg-white p-6 shadow-[0_24px_60px_-20px_rgba(30,18,72,.2)] sm:p-10"
+        className="w-full max-w-md rounded-[28px] bg-surface p-6 shadow-[0_24px_60px_-20px_rgba(30,18,72,.2)] sm:p-10"
       >
         <Brand />
         <h1 className="mt-8 flex items-center gap-2 text-2xl font-bold text-slate-900">
@@ -115,7 +117,8 @@ function AdminLogin({
         </h1>
         <label className="mt-6 block text-sm font-medium text-slate-700">
           Email
-          <input
+          <TextInput
+            kind="email"
             required
             type="email"
             autoComplete="username"
@@ -245,13 +248,14 @@ function Console({
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
+      <header className="border-b border-slate-200 bg-surface">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <Brand href="/admin" />
           <div className="flex min-w-0 items-center gap-3">
             <p className="hidden truncate text-xs text-slate-500 sm:block">
               {admin.email} · {admin.is_super ? "Super admin" : "Admin"}
             </p>
+            <ThemeToggle />
             <button type="button" onClick={onSignOut} className={secondary}>
               <LogOut size={14} /> Sign out
             </button>
@@ -261,7 +265,7 @@ function Console({
 
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex overflow-x-auto rounded-full border border-slate-200 bg-white p-1">
+          <div className="flex overflow-x-auto rounded-full border border-slate-200 bg-surface p-1">
             {tabs.map(({ id, label }) => (
               <button
                 key={id}
@@ -320,11 +324,11 @@ function Console({
         {!current ? (
           !error && <BrandLoader inline />
         ) : current.items.length === 0 ? (
-          <p className="mt-6 rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+          <p className="mt-6 rounded-3xl border border-dashed border-slate-300 bg-surface p-10 text-center text-sm text-slate-500">
             Nothing to show.
           </p>
         ) : (
-          <div className="mt-6 overflow-x-auto rounded-3xl border border-slate-200 bg-white">
+          <div className="mt-6 overflow-x-auto rounded-3xl border border-slate-200 bg-surface">
             {current.tab === "bookings" ? (
               <Table
                 head={["Appointment", "Provider", "Customer", "Total", "Status"]}
@@ -657,7 +661,8 @@ function NewAdminDialog({
       <form onSubmit={submit} className="space-y-4">
         <label className="block text-sm font-medium text-slate-700">
           Name
-          <input
+          <TextInput
+            kind="name"
             required
             minLength={2}
             maxLength={120}
@@ -669,7 +674,8 @@ function NewAdminDialog({
         </label>
         <label className="block text-sm font-medium text-slate-700">
           Email
-          <input
+          <TextInput
+            kind="email"
             required
             type="email"
             autoComplete="off"

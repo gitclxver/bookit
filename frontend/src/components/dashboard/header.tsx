@@ -13,6 +13,7 @@ import {
 import { api } from "@/lib/api";
 import { formatWhen } from "@/lib/format";
 import Brand from "@/components/ui/brand";
+import ThemeToggle from "@/components/ui/theme-toggle";
 import { useAuth } from "@/components/dashboard/auth-provider";
 import type { Notification } from "@/types/api";
 
@@ -110,7 +111,7 @@ export default function Header() {
   }
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:h-16 sm:px-6 lg:px-8 2xl:px-10">
+    <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-surface/95 px-4 backdrop-blur sm:h-16 sm:px-6 lg:px-8 2xl:px-10">
       <div className="lg:hidden">
         <Brand href="/dashboard" />
       </div>
@@ -122,7 +123,8 @@ export default function Header() {
         })}
       </p>
 
-      <div className="flex items-center gap-3 sm:gap-5">
+      <div className="flex items-center gap-2 sm:gap-4">
+        <ThemeToggle />
         <div className="relative">
           <button
             type="button"
@@ -139,7 +141,7 @@ export default function Header() {
           </button>
 
           {open && (
-            <div className="fixed inset-x-3 top-16 z-50 sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[380px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div className="fixed inset-x-3 top-16 z-50 sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[380px] overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-xl">
               <div className="flex items-center justify-between border-b border-slate-100 px-4 py-4">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900">
@@ -178,7 +180,7 @@ export default function Header() {
                       key={notification.id}
                       onClick={() => handleNotificationClick(notification)}
                       className={`flex w-full items-start gap-3 border-b border-slate-100 px-4 py-4 text-left transition hover:bg-slate-50 ${
-                        notification.is_read ? "bg-white" : "bg-blue-50/60"
+                        notification.is_read ? "bg-surface" : "bg-blue-50/60"
                       }`}
                     >
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700">

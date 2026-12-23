@@ -1,18 +1,18 @@
 from datetime import datetime, timedelta, timezone
 import jwt
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Header
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Header, Request
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 from app.database import get_db
-from app.dependencies import bearer_scheme, is_owner, get_current_provider, get_current_customer, get_signed_in_customer
+from app.dependencies import BookingViewer, bearer_scheme, is_owner, get_current_provider, get_current_customer, get_signed_in_customer
 from app.models.entities import Provider, Booking, Customer
 from app.schemas.auth import CustomerUpdate, CustomerOut, CustomerUpdated, VerifyEmailIn
-from app.schemas.booking import BookingCreate, BookingEmailIn, CustomerBookingCreate, CustomerBookingOut, BookingOut, ProviderBookingOut, BookingStatusUpdate, BookingTrackOut
-from app.rate_limit import check_email_allowed, email_allowed
+from app.schemas.booking import BookingAccessIn, BookingCreate, BookingCreatedOut, BookingEmailIn, CustomerBookingCreate, CustomerBookingOut, BookingOut, ProviderBookingOut, BookingStatusUpdate, BookingTrackOut
+from app.rate_limit import access_rules, check_access, check_email_allowed, email_allowed, limiter
 from app.security import create_access_token, create_action_token, decode_action_token, hash_password, verify_password
 from app.services.booking_service import create_booking
-from app.services.customers import booking_email, owned_customer_ids
+from app.services.customers import booking_email, contact_matches, owned_customer_ids
 from app.services.email import (
     build_google_calendar_url,
     build_ics_content,
@@ -70,7 +70,11 @@ def _mask_email(email: str) -> str:
     return f"{name[0]}***@{domain}"
 
 
-def _track_out(booking: Booking) -> BookingTrackOut:
+def _access_token(booking: Booking) -> str:
+    return create_action_token(booking.series_id or booking.id, "guest", "booking_access", "", expires_minutes=720)
+
+
+def _track_out(booking: Booking, with_access: bool = False) -> BookingTrackOut:
     contact = booking.series or booking
     if booking.customer.password_hash:
         state = "account"
@@ -90,6 +94,8 @@ def _track_out(booking: Booking) -> BookingTrackOut:
         people=booking.people, discount_name=booking.discount_name, discount_amount=booking.discount_amount,
         series_reference=booking.series_reference,
         sessions=[booking, *booking.sessions] if booking.sessions else [],
+        pay_in_cash=booking.pay_in_cash, calendar_key=booking.calendar_key,
+        access_token=_access_token(booking) if with_access else None,
     )
 
 
@@ -144,20 +150,25 @@ def _queue_new_booking_emails(background_tasks: BackgroundTasks, db: Session, bo
     )
 
 
-@router.post("/public/providers/{username}/bookings", response_model=BookingOut, status_code=201)
+@router.post("/public/providers/{username}/bookings", response_model=BookingCreatedOut, status_code=201)
 def public_create_booking(username: str, payload: BookingCreate, background_tasks: BackgroundTasks, idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", max_length=100), credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme), db: Session = Depends(get_db)):
     provider = db.scalar(select(Provider).where(Provider.username == username, Provider.is_active.is_(True)))
     if not provider: raise HTTPException(404, "Provider not found.")
-    booking = create_booking(db, provider, payload, idempotency_key=idempotency_key, any_duration=is_owner(credentials, provider))
+    owner = is_owner(credentials, provider)
+    if not owner and not payload.email and len([c for c in payload.phone or "" if c.isdigit()]) < 8:
+        raise HTTPException(422, "Enter your email or a full phone number. You need it to open this booking later.")
+    booking = create_booking(db, provider, payload, idempotency_key=idempotency_key, any_duration=owner)
     _queue_new_booking_emails(background_tasks, db, booking, provider)
-    return booking
+    created = BookingCreatedOut.model_validate(booking)
+    if not owner: created.access_token = _access_token(booking)
+    return created
 
 @router.post("/customer/providers/{username}/bookings", response_model=BookingOut, status_code=201)
 def customer_create_booking(username: str, payload: CustomerBookingCreate, background_tasks: BackgroundTasks, idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", max_length=100), db: Session = Depends(get_db), customer: Customer = Depends(get_current_customer)):
     provider = db.scalar(select(Provider).where(Provider.username == username, Provider.is_active.is_(True)))
     if not provider: raise HTTPException(404, "Provider not found.")
     # Authenticated customer identity is used instead of trusting contact fields in the request.
-    guest_compatible_payload = BookingCreate(service_id=payload.service_id, first_name=customer.first_name, last_name=customer.last_name, email=customer.email, phone=customer.phone, appointment_date=payload.appointment_date, start_time=payload.start_time, duration_minutes=payload.duration_minutes, notes=payload.notes, people=payload.people, extra_dates=payload.extra_dates)
+    guest_compatible_payload = BookingCreate.model_construct(service_id=payload.service_id, first_name=customer.first_name, last_name=customer.last_name, email=customer.email, phone=customer.phone, appointment_date=payload.appointment_date, start_time=payload.start_time, duration_minutes=payload.duration_minutes, notes=payload.notes, people=payload.people, extra_dates=payload.extra_dates)
     booking = create_booking(db, provider, guest_compatible_payload, idempotency_key=idempotency_key, customer_override=customer)
     _queue_new_booking_emails(background_tasks, db, booking, provider)
     return booking
@@ -174,7 +185,7 @@ def update_booking_status(booking_id: int, payload: BookingStatusUpdate, backgro
     new_status = payload.status
     if booking.series_id and new_status in {"CONFIRMED", "REJECTED"}: booking = booking.series
     if new_status not in transitions.get(booking.status, set()): raise HTTPException(409, f"Cannot transition booking from {booking.status} to {new_status}.")
-    if new_status == "CONFIRMED" and booking.deposit_required > 0 and booking.payment_status not in {"DEPOSIT_PAID", "PARTIALLY_PAID", "PAID"}:
+    if new_status == "CONFIRMED" and booking.deposit_required > 0 and not booking.pay_in_cash and booking.payment_status not in {"DEPOSIT_PAID", "PARTIALLY_PAID", "PAID"}:
         raise HTTPException(400, "Verify the required deposit before confirming this booking.")
     booking.status = new_status
     booking.sync_sessions()
@@ -201,15 +212,23 @@ def update_booking_status(booking_id: int, payload: BookingStatusUpdate, backgro
     return booking
 
 @router.get("/public/bookings/{reference}", response_model=BookingTrackOut)
-def track_booking(reference: str, db: Session = Depends(get_db)):
+def track_booking(reference: str, db: Session = Depends(get_db), viewer: BookingViewer = Depends()):
+    return _track_out(viewer.require(db.scalar(select(Booking).where(Booking.reference == reference))))
+
+@router.post("/public/bookings/{reference}/access", response_model=BookingTrackOut)
+def open_booking(reference: str, payload: BookingAccessIn, request: Request, db: Session = Depends(get_db), viewer: BookingViewer = Depends()):
+    viewer.refuse_staff()
+    rules = access_rules(request, reference)
+    check_access(rules)
     booking = db.scalar(select(Booking).where(Booking.reference == reference))
-    if not booking: raise HTTPException(404, "Booking not found.")
-    return _track_out(booking)
+    if not booking or not contact_matches(booking, payload.contact):
+        limiter.record(*rules)
+        raise HTTPException(403, "Those details don't match a booking. Check the reference, and use the email or phone number the booking was made with.")
+    return _track_out(booking, with_access=True)
 
 @router.post("/public/bookings/{reference}/email", response_model=BookingTrackOut)
-def set_booking_email(reference: str, payload: BookingEmailIn, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
-    booking = db.scalar(select(Booking).where(Booking.reference == reference).with_for_update())
-    if not booking: raise HTTPException(404, "Booking not found.")
+def set_booking_email(reference: str, payload: BookingEmailIn, background_tasks: BackgroundTasks, db: Session = Depends(get_db), viewer: BookingViewer = Depends()):
+    booking = viewer.require(db.scalar(select(Booking).where(Booking.reference == reference).with_for_update()))
     booking = booking.series or booking
     if booking.customer.password_hash: raise HTTPException(409, "This booking uses the email on the customer's account.")
     if booking.contact_email_verified: raise HTTPException(409, "The email for this booking is already confirmed.")
@@ -242,7 +261,7 @@ def verify_booking_email(payload: VerifyEmailIn, background_tasks: BackgroundTas
         db.commit(); db.refresh(booking)
         if booking.status in {"CONFIRMED", "CANCELLED", "REJECTED"}:
             _status_email(background_tasks, booking, booking.contact_email)
-    return _track_out(booking)
+    return _track_out(booking, with_access=True)
 
 @router.get("/customers/me", response_model=CustomerOut)
 def get_my_customer_profile(customer: Customer = Depends(get_signed_in_customer)):

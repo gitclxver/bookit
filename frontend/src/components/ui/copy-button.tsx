@@ -47,7 +47,7 @@ export default function CopyButton({
       className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs max-sm:min-h-9 font-semibold transition ${
         copied
           ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-          : "border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700"
+          : "border-slate-200 bg-surface text-slate-700 hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700"
       } ${className}`}
     >
       {copied ? <Check size={13} /> : <Copy size={13} />}

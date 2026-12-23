@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
+import { useTextCheck } from "@/components/ui/text-input";
 
 type PasswordInputProps = {
   value: string;
@@ -16,7 +17,7 @@ type PasswordInputProps = {
 };
 
 const defaultClass =
-  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 pr-11 text-sm outline-none focus:border-blue-500";
+  "w-full rounded-xl border border-slate-200 bg-surface px-4 py-3 pr-11 text-sm outline-none focus:border-blue-500";
 
 export default function PasswordInput({
   value,
@@ -30,8 +31,13 @@ export default function PasswordInput({
   name,
 }: PasswordInputProps) {
   const [visible, setVisible] = useState(false);
+  const { field, note } = useTextCheck(
+    autoComplete === "new-password" ? "password" : null,
+    value,
+  );
 
   return (
+    <>
     <div className="relative">
       <input
         id={id}
@@ -43,7 +49,8 @@ export default function PasswordInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         autoComplete={autoComplete}
-        className={className ?? defaultClass}
+        {...field}
+        className={`${className ?? defaultClass} aria-invalid:border-red-500!`}
       />
       <button
         type="button"
@@ -56,5 +63,7 @@ export default function PasswordInput({
         {visible ? <Eye size={16} /> : <EyeOff size={16} />}
       </button>
     </div>
+    {note}
+    </>
   );
 }

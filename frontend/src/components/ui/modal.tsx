@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useId, type ReactNode } from "react";
 import { X, type LucideIcon } from "lucide-react";
 
 interface ModalProps {
@@ -28,6 +28,8 @@ export default function Modal({
   onClose,
   children,
 }: ModalProps) {
+  const titleId = useId();
+
   useEffect(() => {
     if (!open) return;
     function handleKey(event: KeyboardEvent) {
@@ -41,29 +43,33 @@ export default function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-slate-950/45 p-0 backdrop-blur-sm sm:items-center sm:p-5"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 backdrop-blur-sm transition-opacity duration-200 starting:opacity-0 sm:items-center sm:p-5"
       role="dialog"
       aria-modal="true"
+      aria-labelledby={titleId}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className={`w-full ${SIZE_CLASSES[size]} overflow-hidden rounded-t-3xl border border-slate-200/80 bg-white shadow-[0_28px_80px_rgba(15,23,42,.24)] sm:my-auto sm:rounded-3xl`}
+        className={`w-full ${SIZE_CLASSES[size]} flex max-h-[92dvh] flex-col overflow-hidden rounded-t-[28px] bg-surface shadow-[0_24px_60px_-20px_rgba(30,18,72,.45)] transition duration-300 ease-out motion-safe:starting:translate-y-6 motion-safe:starting:opacity-0 sm:rounded-[28px]`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 bg-gradient-to-r from-slate-50 via-white to-blue-50/40 px-4 py-4 sm:px-7 sm:py-5">
-          <div className="flex items-start gap-3">
+        <div className="flex items-start justify-between gap-4 px-5 pb-4 pt-5 sm:px-8 sm:pb-5 sm:pt-7">
+          <div className="flex min-w-0 items-center gap-3.5">
             {Icon && (
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-sm shadow-blue-600/20 sm:h-11 sm:w-11">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blush-50 text-blue-600 sm:h-12 sm:w-12">
                 <Icon size={20} />
               </div>
             )}
-            <div>
-              <h2 className="text-base font-bold tracking-tight text-slate-900 sm:text-xl">
+            <div className="min-w-0">
+              <h2
+                id={titleId}
+                className="text-lg font-bold tracking-[-.6px] text-slate-900 sm:text-2xl"
+              >
                 {title}
               </h2>
               {subtitle && (
-                <p className="mt-0.5 text-xs leading-5 text-slate-500 sm:mt-1 sm:text-sm">
+                <p className="mt-0.5 text-xs leading-5 text-slate-500 sm:text-sm">
                   {subtitle}
                 </p>
               )}
@@ -73,13 +79,13 @@ export default function Modal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            className="shrink-0 rounded-full bg-slate-50 p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
 
-        <div className="max-h-[82dvh] overflow-y-auto p-4 sm:max-h-[calc(100vh-8rem)] sm:p-7">
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-6 pt-1 sm:px-8 sm:pb-8">
           {children}
         </div>
       </div>

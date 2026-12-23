@@ -5,6 +5,7 @@ import { MailCheck } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { SpamNote } from "@/components/ui/auth-layout";
 import type { BookingTrack } from "@/types/api";
+import { TextInput } from "@/components/ui/text-input";
 
 export default function BookingEmailCard({
   booking,
@@ -54,10 +55,10 @@ export default function BookingEmailCard({
   }
 
   return (
-    <section className="rounded-3xl bg-[#FDEAF6] p-5 ring-1 ring-[#F0B6E4]/40 sm:p-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <section className="rounded-3xl bg-blush-50 p-5 ring-1 ring-blush-200/40 sm:p-6">
+      <div className="flex flex-col gap-4">
         <div className="flex items-start gap-3.5">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-blue-600">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-surface text-blue-600">
             <MailCheck size={20} />
           </span>
           <div className="min-w-0">
@@ -90,7 +91,7 @@ export default function BookingEmailCard({
             <button
               type="button"
               onClick={() => setEditing(true)}
-              className="flex-1 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:text-blue-600"
+              className="flex-1 rounded-full bg-surface px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:text-blue-600"
             >
               Change
             </button>
@@ -106,16 +107,19 @@ export default function BookingEmailCard({
           }}
           className="mt-4 flex flex-col gap-2 sm:flex-row"
         >
-          <input
-            required
-            type="email"
-            autoComplete="email"
-            aria-label="Your email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="you@example.com"
-            className="min-w-0 flex-1 rounded-full border border-slate-200 bg-white px-5 py-3 text-sm outline-none focus:border-blue-500"
-          />
+          <div className="min-w-0 flex-1">
+            <TextInput
+              kind="email"
+              required
+              type="email"
+              autoComplete="email"
+              aria-label="Your email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="you@example.com"
+              className="w-full rounded-full border border-slate-200 bg-surface px-5 py-3 text-sm outline-none focus:border-blue-500"
+            />
+          </div>
           <button
             type="submit"
             disabled={pending}

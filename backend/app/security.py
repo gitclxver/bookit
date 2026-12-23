@@ -74,6 +74,10 @@ def create_action_token(
     return jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
 
 
+def create_calendar_key(reference: str) -> str:
+    return hmac.new(JWT_SECRET_KEY.encode(), f"calendar:{reference}".encode(), hashlib.sha256).hexdigest()[:32]
+
+
 def decode_action_token(token: str, expected_purpose: str) -> dict:
     payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
     if payload.get("purpose") != expected_purpose:

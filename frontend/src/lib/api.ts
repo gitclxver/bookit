@@ -39,6 +39,12 @@ import type {
   ServiceInput,
   TokenResponse,
 } from "@/types/api";
+import {
+  getBookingAccess,
+  getCustomerToken,
+  getProviderToken,
+  saveBookingAccess,
+} from "@/lib/customer-session";
 import { markBackendReady, markBackendWaking } from "@/lib/server-warmup";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "/api/v1";
@@ -68,7 +74,10 @@ function messageFromBody(body: unknown, fallback: string) {
   if (Array.isArray(detail)) {
     const parts = detail.map((item) => {
       if (item && typeof item === "object" && "msg" in item) {
-        return String((item as { msg: unknown }).msg);
+        return String((item as { msg: unknown }).msg).replace(
+          /^Value error, /,
+          "",
+        );
       }
       return String(item);
     });
@@ -76,6 +85,31 @@ function messageFromBody(body: unknown, fallback: string) {
   }
 
   return fallback;
+}
+
+const cleanReference = (reference: string) => reference.trim().toUpperCase();
+
+function bookingAuth(reference: string) {
+  const access = getBookingAccess(cleanReference(reference));
+  return {
+    token: getCustomerToken() ?? getProviderToken(),
+    headers: access ? { "X-Booking-Access": access } : undefined,
+  };
+}
+
+function bookingPath(reference: string) {
+  return `/public/bookings/${encodeURIComponent(cleanReference(reference))}`;
+}
+
+function rememberAccess<
+  T extends {
+    reference: string;
+    series_reference?: string | null;
+    access_token?: string | null;
+  },
+>(booking: T) {
+  saveBookingAccess(booking);
+  return booking;
 }
 
 const RETRY_DELAYS_MS = [1500, 3000, 5000];
@@ -439,7 +473,7 @@ export const api = {
         body,
         headers: { "Idempotency-Key": idempotencyKey },
       },
-    );
+    ).then(rememberAccess);
   },
 
   customerCreateBooking(
@@ -469,22 +503,39 @@ export const api = {
 
   trackBooking(reference: string) {
     return request<BookingTrack>(
-      `/public/bookings/${encodeURIComponent(reference.trim().toUpperCase())}`,
+      bookingPath(reference),
+      bookingAuth(reference),
+    );
+  },
+
+  openBooking(reference: string, contact: string) {
+    return request<BookingTrack>(`${bookingPath(reference)}/access`, {
+      ...bookingAuth(reference),
+      method: "POST",
+      body: { contact },
+    }).then(rememberAccess);
+  },
+
+  chooseCash(reference: string) {
+    return request<{ reference: string; status: string; pay_in_cash: boolean }>(
+      `${bookingPath(reference)}/cash`,
+      { ...bookingAuth(reference), method: "POST" },
     );
   },
 
   setBookingEmail(reference: string, email?: string) {
-    return request<BookingTrack>(
-      `/public/bookings/${encodeURIComponent(reference)}/email`,
-      { method: "POST", body: { email: email ?? null } },
-    );
+    return request<BookingTrack>(`${bookingPath(reference)}/email`, {
+      ...bookingAuth(reference),
+      method: "POST",
+      body: { email: email ?? null },
+    });
   },
 
   verifyBookingEmail(token: string) {
     return request<BookingTrack>("/public/booking-email/verify", {
       method: "POST",
       body: { token },
-    });
+    }).then(rememberAccess);
   },
 
   customerMe(token: string) {
@@ -554,13 +605,11 @@ export const api = {
   },
 
   submitPayment(reference: string, body: PaymentSubmitInput) {
-    return request<Payment>(
-      `/public/bookings/${encodeURIComponent(reference.trim().toUpperCase())}/payments`,
-      {
-        method: "POST",
-        body,
-      },
-    );
+    return request<Payment>(`${bookingPath(reference)}/payments`, {
+      ...bookingAuth(reference),
+      method: "POST",
+      body,
+    });
   },
 
   recordCash(token: string, bookingId: number, amount: number, note: string) {
@@ -618,8 +667,8 @@ export const api = {
     );
   },
 
-  bookingCalendarUrl(reference: string) {
-    return `${API_BASE}/public/bookings/${encodeURIComponent(reference.trim().toUpperCase())}/calendar.ics`;
+  bookingCalendarUrl(booking: { reference: string; calendar_key?: string }) {
+    return `${API_BASE}${bookingPath(booking.reference)}/calendar.ics?key=${encodeURIComponent(booking.calendar_key ?? "")}`;
   },
 
   auditLogs(token: string) {

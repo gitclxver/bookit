@@ -54,6 +54,17 @@ def _apply_rule_override(db: Session, service: Service, payload: ServiceUpdate) 
         )
 
 
+def _check_duration(service: Service) -> None:
+    if not service.flexible_duration:
+        return
+    longest = service.max_duration_minutes
+    if longest is None:
+        if service.pricing_type == "FIXED":
+            raise HTTPException(422, "Set the longest booking, because the price stays the same.")
+    elif longest < service.duration_minutes:
+        raise HTTPException(422, "The longest booking can't be shorter than the usual length.")
+
+
 def _decorate(service: Service) -> Service:
     """Attach the computed resolved_deposit so Pydantic emits it on ServiceOut."""
     rules = service.effective_rules
@@ -70,7 +81,10 @@ def create_service(
     provider: Provider = Depends(get_current_provider),
 ):
     data = payload.model_dump(exclude={"rule_override"})
+    if data["flexible_duration"] is None:
+        data["flexible_duration"] = payload.pricing_type == "HOURLY"
     service = Service(provider_id=provider.id, **data)
+    _check_duration(service)
 
     if payload.rule_override is not None:
         override_data = payload.rule_override.model_dump(exclude_none=True)
@@ -118,8 +132,12 @@ def update_service(
     scalar_fields = payload.model_dump(
         exclude_unset=True, exclude={"rule_override", "clear_rule_override"}
     )
+    if scalar_fields.get("flexible_duration", True) is None:
+        del scalar_fields["flexible_duration"]
     for key, value in scalar_fields.items():
         setattr(service, key, value)
+    if scalar_fields.keys() - {"is_active"}:
+        _check_duration(service)
 
     _apply_rule_override(db, service, payload)
 

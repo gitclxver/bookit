@@ -5,6 +5,7 @@ import { LogIn, Mail, MailCheck } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { EMAIL_VERIFIED_KEY } from "@/lib/email-verified";
 import AuthLayout from "@/components/ui/auth-layout";
+import { TextInput } from "@/components/ui/text-input";
 
 const POLL_MS = 5000;
 
@@ -141,7 +142,8 @@ export default function VerifyEmailGate({
           <form onSubmit={changeEmail} className="mt-6 space-y-3 text-left">
             <label className="block text-sm font-medium text-slate-700">
               Correct email
-              <input
+              <TextInput
+                kind="email"
                 required
                 type="email"
                 autoComplete="email"

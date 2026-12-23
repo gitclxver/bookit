@@ -113,6 +113,20 @@ def check_login(rules: list[tuple[tuple, int, int]]) -> None:
         _refuse(seconds, f"Too many failed sign-ins. Try again in {minutes} minute{'' if minutes == 1 else 's'}, or reset your password.")
 
 
+def access_rules(request: Request, reference: str) -> list[tuple[tuple, int, int]]:
+    return [
+        (("booking-access", reference, client_ip(request)), 5, 900),
+        (("booking-access-all", reference), 20, 900),
+    ]
+
+
+def check_access(rules: list[tuple[tuple, int, int]]) -> None:
+    seconds = limiter.wait(*rules)
+    if seconds:
+        minutes = -(-seconds // 60)
+        _refuse(seconds, f"Too many wrong tries. Try again in {minutes} minute{'' if minutes == 1 else 's'}.")
+
+
 def email_allowed(kind: str, email: str) -> bool:
     return not limiter.take((("email", kind, email.lower()), 3, 3600))
 

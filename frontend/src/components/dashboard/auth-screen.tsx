@@ -15,6 +15,7 @@ import AuthLayout, {
   SpamNote,
 } from "@/components/ui/auth-layout";
 import PasswordInput from "@/components/ui/password-input";
+import { TextArea, TextInput } from "@/components/ui/text-input";
 
 export default function AuthScreen() {
   const { setSession } = useAuth();
@@ -107,7 +108,8 @@ export default function AuthScreen() {
         {mode === "login" ? (
           <>
             <Field label="Email">
-              <input
+              <TextInput
+                kind="email"
                 required
                 type="email"
                 autoComplete="email"
@@ -143,7 +145,8 @@ export default function AuthScreen() {
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Business name">
-              <input
+              <TextInput
+                kind="text"
                 required
                 value={businessName}
                 onChange={(event) => setBusinessName(event.target.value)}
@@ -154,7 +157,8 @@ export default function AuthScreen() {
               label="Username"
               hint="Letters, numbers and underscores. Used in your booking link."
             >
-              <input
+              <TextInput
+                kind="username"
                 required
                 minLength={3}
                 pattern="[A-Za-z0-9_]+"
@@ -165,7 +169,8 @@ export default function AuthScreen() {
               />
             </Field>
             <Field label="Email">
-              <input
+              <TextInput
+                kind="email"
                 required
                 type="email"
                 autoComplete="email"
@@ -185,7 +190,8 @@ export default function AuthScreen() {
               />
             </Field>
             <Field label="Phone (optional)">
-              <input
+              <TextInput
+                kind="phone"
                 type="tel"
                 value={phone}
                 onChange={(event) => setPhone(event.target.value)}
@@ -193,21 +199,24 @@ export default function AuthScreen() {
               />
             </Field>
             <Field label="Location (optional)">
-              <input
+              <TextInput
+                kind="text"
                 value={location}
                 onChange={(event) => setLocation(event.target.value)}
                 className={FIELD}
               />
             </Field>
             <Field label="Timezone">
-              <input
+              <TextInput
+                kind="text"
                 value={timezone}
                 onChange={(event) => setTimezone(event.target.value)}
                 className={FIELD}
               />
             </Field>
             <Field label="Currency">
-              <input
+              <TextInput
+                kind="currency"
                 required
                 minLength={3}
                 maxLength={3}
@@ -217,7 +226,7 @@ export default function AuthScreen() {
               />
             </Field>
             <Field label="Description (optional)" className="sm:col-span-2">
-              <textarea
+              <TextArea
                 rows={3}
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}

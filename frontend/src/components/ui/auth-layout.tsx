@@ -4,7 +4,7 @@ import type { LucideIcon } from "lucide-react";
 import PublicNav from "@/components/customer/public-nav";
 
 export const FIELD =
-  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500";
+  "w-full rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm outline-none focus:border-blue-500";
 export const PRIMARY =
   "inline-flex w-full items-center justify-center rounded-full bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60";
 
@@ -27,7 +27,7 @@ export default function AuthLayout({
     <div className="min-h-screen bg-slate-50">
       <PublicNav customerSignedIn={customerSignedIn} />
       <main className="mx-auto grid max-w-5xl px-4 py-10 sm:py-16 lg:grid-cols-[.9fr_1.1fr] lg:px-6">
-        <div className="hidden rounded-l-[36px] bg-gradient-to-br from-[#FDEAF6] via-[#F6D0EE] to-[#C9BBF5] px-10 lg:block">
+        <div className="hidden rounded-l-[36px] bg-gradient-to-br from-blush-50 via-blush-100 to-blue-300 px-10 lg:block">
           <div className="mx-auto flex h-[620px] max-w-xs flex-col justify-center text-center">
             <p className="text-xs font-bold uppercase tracking-[.18em] text-blue-700">
               {eyebrow}
@@ -39,7 +39,7 @@ export default function AuthLayout({
               {points.map(({ Icon, text }) => (
                 <li
                   key={text}
-                  className="flex items-center gap-3 rounded-2xl bg-white/70 px-4 py-3"
+                  className="flex items-center gap-3 rounded-2xl bg-surface/70 px-4 py-3"
                 >
                   <Icon size={18} className="shrink-0 text-blue-600" />
                   {text}
@@ -49,7 +49,7 @@ export default function AuthLayout({
           </div>
         </div>
         <div
-          className={`mx-auto flex w-full max-w-lg flex-col rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm sm:p-10 lg:min-h-[620px] lg:max-w-none lg:rounded-l-none lg:rounded-r-[36px] ${centered ? "justify-center" : ""}`}
+          className={`mx-auto flex w-full max-w-lg flex-col rounded-[28px] border border-slate-200 bg-surface p-6 shadow-sm sm:p-10 lg:min-h-[620px] lg:max-w-none lg:rounded-l-none lg:rounded-r-[36px] ${centered ? "justify-center" : ""}`}
         >
           {children}
         </div>

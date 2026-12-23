@@ -8,7 +8,7 @@ import time
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 import httpx
-from app.security import IS_PRODUCTION
+from app.security import IS_PRODUCTION, create_calendar_key
 
 logger = logging.getLogger(__name__)
 
@@ -410,7 +410,7 @@ def send_new_booking_emails(
         app_name = _app_name()
         api_origin = _api_origin()
         ics_download_url = (
-            f"{api_origin}/api/v1/public/bookings/{quote(booking_reference)}/calendar.ics"
+            f"{api_origin}/api/v1/public/bookings/{quote(booking_reference)}/calendar.ics?key={create_calendar_key(booking_reference)}"
         )
         checkout_url = f"{app_url}/book/checkout/{quote(booking_reference)}"
         track_url = f"{app_url}/book?ref={quote(booking_reference)}"
@@ -547,7 +547,7 @@ def send_booking_status_email(
         track_url = f"{app_url}/book?ref={quote(booking_reference)}"
         dashboard_url = f"{app_url}/dashboard/bookings"
         ics_download_url = (
-            f"{api_origin}/api/v1/public/bookings/{quote(booking_reference)}/calendar.ics"
+            f"{api_origin}/api/v1/public/bookings/{quote(booking_reference)}/calendar.ics?key={create_calendar_key(booking_reference)}"
         )
         if to_provider:
             checkout_url = track_url = dashboard_url

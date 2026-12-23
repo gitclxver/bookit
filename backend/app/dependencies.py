@@ -1,9 +1,10 @@
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models.entities import Admin, Provider, Customer
-from app.security import JWT_SECRET_IS_SAFE, decode_access_token, password_fingerprint
+from app.models.entities import Admin, Booking, Provider, Customer
+from app.security import JWT_SECRET_IS_SAFE, decode_access_token, decode_action_token, password_fingerprint
+from app.services.customers import owns_booking
 import hmac
 import jwt
 
@@ -33,6 +34,43 @@ def is_owner(credentials: HTTPAuthorizationCredentials | None, provider: Provide
     except (jwt.InvalidTokenError, ValueError, TypeError, KeyError):
         return False
     return payload["role"] == "provider" and payload["id"] == provider.id and _session_is_current(provider, payload)
+
+
+class BookingViewer:
+    def __init__(
+        self,
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        access: str | None = Header(default=None, alias="X-Booking-Access", max_length=2000),
+        db: Session = Depends(get_db),
+    ):
+        self.db = db
+        self.session = None
+        self.booking_id = None
+        if credentials:
+            try:
+                self.session = decode_access_token(credentials.credentials)
+            except (jwt.InvalidTokenError, ValueError, TypeError, KeyError):
+                pass
+        if access:
+            try:
+                self.booking_id = int(decode_action_token(access, "booking_access")["id"])
+            except (jwt.InvalidTokenError, ValueError, TypeError, KeyError):
+                pass
+
+    def refuse_staff(self) -> None:
+        if self.session and self.session["role"] != "customer":
+            raise HTTPException(403, "Only the customer who made this booking can open it.")
+
+    def require(self, booking: Booking | None) -> Booking:
+        self.refuse_staff()
+        if booking:
+            if self.booking_id == (booking.series_id or booking.id):
+                return booking
+            if self.session:
+                customer = self.db.get(Customer, self.session["id"])
+                if _session_is_current(customer, self.session) and not customer.awaiting_verification and owns_booking(self.db, customer, booking):
+                    return booking
+        raise HTTPException(403, "Enter the email or phone number used for this booking to open it.")
 
 
 def get_signed_in_provider(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme), db: Session = Depends(get_db)) -> Provider:

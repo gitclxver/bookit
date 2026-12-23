@@ -17,6 +17,7 @@ import Link from "next/link";
 import { GeistSans } from "geist/font/sans";
 import Image from "next/image";
 import Brand from "@/components/ui/brand";
+import ThemeToggle from "@/components/ui/theme-toggle";
 import { useCustomerToken, useProviderToken } from "@/lib/customer-session";
 import { warmUpBackend } from "@/lib/server-warmup";
 import {
@@ -42,6 +43,8 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { TextInput } from "@/components/ui/text-input";
+import { textError } from "@/lib/text-rules";
 
 type Service = {
   id: string;
@@ -117,13 +120,13 @@ const SECTIONS = [
   ["get-started", "Get started"],
 ];
 
-const EYEBROW = "text-xs font-bold uppercase tracking-[.18em] text-[#6D45D9]";
+const EYEBROW = "text-xs font-bold uppercase tracking-[.18em] text-blue-600";
 const H2 =
-  "mt-4 text-balance text-3xl font-semibold leading-[1.1] tracking-[-.055em] text-[#1E1248] sm:text-4xl lg:text-5xl";
+  "mt-4 text-balance text-3xl font-semibold leading-[1.1] tracking-[-.055em] text-slate-900 sm:text-4xl lg:text-5xl";
 const INPUT =
-  "mt-2 h-12 w-full rounded-xl border border-[#E4DBFB] px-4 text-base font-normal outline-none transition sm:text-sm placeholder:text-[#787191] focus:border-[#6D45D9] focus:ring-4 focus:ring-[#6D45D9]/10";
+  "mt-2 h-12 w-full rounded-xl border border-slate-200 px-4 text-base font-normal outline-none transition sm:text-sm placeholder:text-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10";
 const CARD_HOVER =
-  "transition duration-300 hover:-translate-y-1 hover:border-[#C9BBF5] hover:shadow-[0_16px_45px_rgba(30,18,72,.06)]";
+  "transition duration-300 hover:-translate-y-1 hover:border-blue-300 hover:shadow-[0_16px_45px_rgba(30,18,72,.06)]";
 
 const startOfToday = () => {
   const d = new Date();
@@ -224,7 +227,7 @@ function SectionTracker() {
     >
       <span
         aria-hidden
-        className={`absolute -inset-y-2 -right-0.5 left-0 bg-gradient-to-l from-white from-60% to-transparent [mask-image:linear-gradient(transparent,#000_20%,#000_80%,transparent)] transition-opacity duration-500 min-[1400px]:hidden ${turning ? "opacity-100" : "opacity-0"}`}
+        className={`absolute -inset-y-2 -right-0.5 left-0 bg-gradient-to-l from-surface from-60% to-transparent [mask-image:linear-gradient(transparent,#000_20%,#000_80%,transparent)] transition-opacity duration-500 min-[1400px]:hidden ${turning ? "opacity-100" : "opacity-0"}`}
       />
       {SECTIONS.map(([id, label], index) => {
         const offset = index - active;
@@ -243,12 +246,12 @@ function SectionTracker() {
             className={`absolute right-0 top-1/2 flex flex-col items-end gap-0.5 transition duration-700 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none ${Math.abs(offset) < 3 ? "min-[1400px]:pointer-events-auto" : ""}`}
           >
             <span
-              className={`whitespace-nowrap text-xs font-semibold leading-5 transition duration-500 motion-reduce:transition-none min-[1400px]:opacity-100 ${open ? "text-[#6D45D9]" : "text-[#62597F]"} ${turning ? "opacity-100" : "opacity-0"}`}
+              className={`whitespace-nowrap text-xs font-semibold leading-5 transition duration-500 motion-reduce:transition-none min-[1400px]:opacity-100 ${open ? "text-blue-600" : "text-slate-500"} ${turning ? "opacity-100" : "opacity-0"}`}
             >
               {label}
             </span>
             <span
-              className={`h-0.5 rounded-full transition-all duration-700 motion-reduce:transition-none ${open ? `bg-[#6D45D9] min-[1400px]:w-full ${turning ? "w-full" : "w-3"}` : "w-1.5 bg-[#A88FEC] min-[1400px]:w-3"}`}
+              className={`h-0.5 rounded-full transition-all duration-700 motion-reduce:transition-none ${open ? `bg-blue-600 min-[1400px]:w-full ${turning ? "w-full" : "w-3"}` : "w-1.5 bg-blue-400 min-[1400px]:w-3"}`}
             />
           </a>
         );
@@ -258,9 +261,9 @@ function SectionTracker() {
 }
 
 const SOON_STYLES = {
-  blue: "bg-[#6D45D9] text-white shadow-[0_8px_20px_rgba(109,69,217,.2)] hover:bg-[#5632B8]",
-  dark: "bg-[#1E1248] text-white hover:bg-[#6D45D9]",
-  light: "bg-white text-[#1E1248] hover:bg-[#EFE9FD]",
+  blue: "bg-blue-600 text-white shadow-[0_8px_20px_rgba(109,69,217,.2)] hover:bg-blue-700",
+  dark: "bg-ink text-white hover:bg-blue-600",
+  light: "bg-surface text-slate-900 hover:bg-slate-100",
 };
 
 function ActionLink({
@@ -332,17 +335,17 @@ function CalendarIllustration() {
           />
         </filter>
       </defs>
-      <circle cx="285" cy="185" r="166" fill="#EFE9FD" />
-      <circle cx="430" cy="80" r="24" fill="#F0B6E4" />
-      <circle cx="92" cy="295" r="14" fill="#F0B6E4" />
+      <circle cx="285" cy="185" r="166" fill="var(--color-slate-100)" />
+      <circle cx="430" cy="80" r="24" fill="var(--color-blush-200)" />
+      <circle cx="92" cy="295" r="14" fill="var(--color-blush-200)" />
       <g filter="url(#softShadow)">
-        <rect x="133" y="43" width="294" height="306" rx="24" fill="#fff" />
+        <rect x="133" y="43" width="294" height="306" rx="24" fill="var(--color-surface)" />
         <path
           d="M133 67c0-13.255 10.745-24 24-24h246c13.255 0 24 10.745 24 24v55H133V67Z"
-          fill="#6D45D9"
+          fill="var(--color-blue-600)"
         />
-        <rect x="179" y="31" width="12" height="35" rx="6" fill="#1E1248" />
-        <rect x="369" y="31" width="12" height="35" rx="6" fill="#1E1248" />
+        <rect x="179" y="31" width="12" height="35" rx="6" fill="var(--text-color-slate-900)" />
+        <rect x="369" y="31" width="12" height="35" rx="6" fill="var(--text-color-slate-900)" />
         <text x="165" y="91" fill="#fff" fontSize="16" fontWeight="700">
           Your schedule
         </text>
@@ -351,7 +354,7 @@ function CalendarIllustration() {
             key={d}
             x={165 + i * 55}
             y="151"
-            fill="#787191"
+            fill="var(--text-color-slate-400)"
             fontSize="11"
             fontWeight="600"
           >
@@ -370,7 +373,7 @@ function CalendarIllustration() {
                 width="37"
                 height="29"
                 rx="9"
-                fill={active ? "#6D45D9" : "#F8F6FC"}
+                fill={active ? "#6D45D9" : "var(--color-slate-50)"}
               />
               <text
                 x={x + 18.5}
@@ -378,51 +381,51 @@ function CalendarIllustration() {
                 textAnchor="middle"
                 fontSize="11"
                 fontWeight="600"
-                fill={active ? "#fff" : "#62597F"}
+                fill={active ? "#fff" : "var(--text-color-slate-500)"}
               >
                 {i + 1}
               </text>
             </g>
           );
         })}
-        <rect x="279" y="272" width="126" height="46" rx="12" fill="#FDEAF6" />
-        <circle cx="298" cy="295" r="11" fill="#FFFFFF" />
+        <rect x="279" y="272" width="126" height="46" rx="12" fill="var(--color-blush-50)" />
+        <circle cx="298" cy="295" r="11" fill="var(--color-surface)" />
         <path
           d="m293 295 4 4 7-8"
           fill="none"
-          stroke="#6D45D9"
+          stroke="var(--color-blue-600)"
           strokeWidth="2.2"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <text x="316" y="292" fill="#403563" fontSize="10" fontWeight="700">
+        <text x="316" y="292" fill="var(--text-color-slate-700)" fontSize="10" fontWeight="700">
           Booking confirmed
         </text>
-        <text x="316" y="306" fill="#787191" fontSize="9">
+        <text x="316" y="306" fill="var(--text-color-slate-400)" fontSize="9">
           10:30 · Wednesday
         </text>
       </g>
       <g filter="url(#softShadow)">
-        <rect x="20" y="170" width="160" height="88" rx="18" fill="#fff" />
-        <circle cx="52" cy="213" r="17" fill="#EFE9FD" />
+        <rect x="20" y="170" width="160" height="88" rx="18" fill="var(--color-surface)" />
+        <circle cx="52" cy="213" r="17" fill="var(--color-slate-100)" />
         <path
           d="M45 213h14M52 206v14"
-          stroke="#6D45D9"
+          stroke="var(--color-blue-600)"
           strokeWidth="2"
           strokeLinecap="round"
         />
-        <text x="79" y="207" fill="#62597F" fontSize="10" fontWeight="600">
+        <text x="79" y="207" fill="var(--text-color-slate-500)" fontSize="10" fontWeight="600">
           New booking
         </text>
-        <text x="79" y="225" fill="#1E1248" fontSize="13" fontWeight="700">
+        <text x="79" y="225" fill="var(--text-color-slate-900)" fontSize="13" fontWeight="700">
           Just scheduled
         </text>
-        <text x="79" y="240" fill="#787191" fontSize="9">
+        <text x="79" y="240" fill="var(--text-color-slate-400)" fontSize="9">
           No back-and-forth
         </text>
       </g>
       <g filter="url(#softShadow)">
-        <rect x="376" y="287" width="164" height="76" rx="17" fill="#fff" />
+        <rect x="376" y="287" width="164" height="76" rx="17" fill="var(--color-surface)" />
         <circle cx="405" cy="325" r="15" fill="#e8f8ef" />
         <path
           d="m398 325 5 5 9-11"
@@ -432,10 +435,10 @@ function CalendarIllustration() {
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <text x="430" y="320" fill="#62597F" fontSize="10" fontWeight="600">
+        <text x="430" y="320" fill="var(--text-color-slate-500)" fontSize="10" fontWeight="600">
           Your time, protected
         </text>
-        <text x="430" y="338" fill="#1E1248" fontSize="12" fontWeight="700">
+        <text x="430" y="338" fill="var(--text-color-slate-900)" fontSize="12" fontWeight="700">
           One simple link
         </text>
       </g>
@@ -447,9 +450,9 @@ function Tide() {
   return (
     <div aria-hidden className="relative h-28 overflow-hidden">
       {[
-        ["#C9BBF5", "18s", 0, 0.45],
-        ["#F0B6E4", "13s", 16, 0.55],
-        ["#FDEAF6", "9s", 34, 1],
+        ["var(--color-blue-300)", "18s", 0, 0.45],
+        ["var(--color-blush-200)", "13s", 16, 0.55],
+        ["var(--color-blush-50)", "9s", 34, 1],
       ].map(([fill, animationDuration, top, opacity]) => (
         <svg
           key={fill}
@@ -552,14 +555,14 @@ function Slider({
             aria-label={`Show item ${i + 1} of ${count}`}
             aria-current={i === active}
             onClick={() => setActive(i)}
-            className="group px-2 py-4 focus-visible:outline-2 focus-visible:outline-[#6D45D9]"
+            className="group px-2 py-4 focus-visible:outline-2 focus-visible:outline-blue-600"
           >
             <span
-              className={`block h-2.5 overflow-hidden rounded-full bg-[#C9BBF5] transition-all duration-1000 group-hover:scale-y-125 motion-reduce:transition-none ${i === active ? "w-12" : "w-2.5 group-hover:w-5 group-hover:bg-[#F0B6E4]"}`}
+              className={`block h-2.5 overflow-hidden rounded-full bg-blue-300 transition-all duration-1000 group-hover:scale-y-125 motion-reduce:transition-none ${i === active ? "w-12" : "w-2.5 group-hover:w-5 group-hover:bg-blush-200"}`}
             >
               {i === active && (
                 <span
-                  className="pill-fill block h-full origin-left rounded-full bg-[#6D45D9]"
+                  className="pill-fill block h-full origin-left rounded-full bg-blue-600"
                   style={{
                     animationPlayState:
                       hovered || focused ? "paused" : "running",
@@ -606,19 +609,19 @@ function AutoAccordion({ items }: { items: Point[] }) {
         return (
           <li
             key={title}
-            className={`flex gap-4 rounded-3xl p-4 transition-colors duration-1000 ${open ? "bg-[#EFE9FD]" : "bg-white/70"}`}
+            className={`flex gap-4 rounded-3xl p-4 transition-colors duration-1000 ${open ? "bg-slate-100" : "bg-surface/70"}`}
           >
             <span
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors duration-1000 ${open ? "bg-[#6D45D9] text-white" : "bg-[#EFE9FD] text-[#6D45D9]"}`}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors duration-1000 ${open ? "bg-blue-600 text-white" : "bg-slate-100 text-blue-600"}`}
             >
               <Icon size={17} />
             </span>
             <div className="min-w-0 flex-1 pt-2">
-              <p className="text-sm font-bold text-[#1E1248]">{title}</p>
+              <p className="text-sm font-bold text-slate-900">{title}</p>
               <div
                 className={`grid transition-all duration-1000 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:grid-rows-[1fr] motion-reduce:opacity-100 motion-reduce:transition-none ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
               >
-                <p className="overflow-hidden text-sm leading-6 text-[#62597F]">
+                <p className="overflow-hidden text-sm leading-6 text-slate-500">
                   {desc}
                 </p>
               </div>
@@ -637,16 +640,16 @@ const STEPS: Point[] = [
     desc: "Explore services, compare options and find a provider who fits your needs.",
     art: (
       <>
-        <rect x="18" y="22" width="118" height="112" rx="20" fill="#EFE9FD" />
-        <circle cx="42" cy="48" r="11" fill="#F0B6E4" />
-        <rect x="62" y="43" width="54" height="10" rx="5" fill="#C9BBF5" />
-        <circle cx="42" cy="80" r="11" fill="#C9BBF5" />
-        <rect x="62" y="75" width="40" height="10" rx="5" fill="#C9BBF5" />
-        <circle cx="42" cy="112" r="11" fill="#F0B6E4" />
-        <rect x="62" y="107" width="30" height="10" rx="5" fill="#C9BBF5" />
+        <rect x="18" y="22" width="118" height="112" rx="20" fill="var(--color-slate-100)" />
+        <circle cx="42" cy="48" r="11" fill="var(--color-blush-200)" />
+        <rect x="62" y="43" width="54" height="10" rx="5" fill="var(--color-blue-300)" />
+        <circle cx="42" cy="80" r="11" fill="var(--color-blue-300)" />
+        <rect x="62" y="75" width="40" height="10" rx="5" fill="var(--color-blue-300)" />
+        <circle cx="42" cy="112" r="11" fill="var(--color-blush-200)" />
+        <rect x="62" y="107" width="30" height="10" rx="5" fill="var(--color-blue-300)" />
         <path
           d="M140 118L160 138"
-          stroke="#1E1248"
+          stroke="var(--text-color-slate-900)"
           strokeWidth="12"
           strokeLinecap="round"
         />
@@ -654,8 +657,8 @@ const STEPS: Point[] = [
           cx="122"
           cy="98"
           r="26"
-          fill="#FFFFFF"
-          stroke="#6D45D9"
+          fill="var(--color-surface)"
+          stroke="var(--color-blue-600)"
           strokeWidth="9"
         />
       </>
@@ -667,23 +670,23 @@ const STEPS: Point[] = [
     desc: "Choose a service, pick an available time and send your booking in a few steps.",
     art: (
       <>
-        <rect x="24" y="26" width="122" height="114" rx="20" fill="#EFE9FD" />
+        <rect x="24" y="26" width="122" height="114" rx="20" fill="var(--color-slate-100)" />
         <path
           d="M24 46a20 20 0 0 1 20-20h82a20 20 0 0 1 20 20v12H24z"
-          fill="#6D45D9"
+          fill="var(--color-blue-600)"
         />
-        <rect x="50" y="14" width="9" height="24" rx="4.5" fill="#1E1248" />
-        <rect x="111" y="14" width="9" height="24" rx="4.5" fill="#1E1248" />
+        <rect x="50" y="14" width="9" height="24" rx="4.5" fill="var(--text-color-slate-900)" />
+        <rect x="111" y="14" width="9" height="24" rx="4.5" fill="var(--text-color-slate-900)" />
         {[40, 68, 96].map((x) => (
           <Fragment key={x}>
-            <rect x={x} y="72" width="20" height="20" rx="7" fill="#C9BBF5" />
-            <rect x={x} y="104" width="20" height="20" rx="7" fill="#F0B6E4" />
+            <rect x={x} y="72" width="20" height="20" rx="7" fill="var(--color-blue-300)" />
+            <rect x={x} y="104" width="20" height="20" rx="7" fill="var(--color-blush-200)" />
           </Fragment>
         ))}
-        <circle cx="138" cy="112" r="25" fill="#1E1248" />
+        <circle cx="138" cy="112" r="25" fill="var(--text-color-slate-900)" />
         <path
           d="M127 112L135 120L149 105"
-          stroke="#FDEAF6"
+          stroke="var(--color-blush-50)"
           strokeWidth="5"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -698,15 +701,15 @@ const STEPS: Point[] = [
     desc: "Keep appointment details clear, with fewer messages and fewer missed details.",
     art: (
       <>
-        <rect x="16" y="26" width="108" height="62" rx="22" fill="#EFE9FD" />
-        <rect x="36" y="46" width="60" height="9" rx="4.5" fill="#C9BBF5" />
-        <rect x="56" y="76" width="108" height="62" rx="22" fill="#6D45D9" />
-        <rect x="76" y="96" width="64" height="9" rx="4.5" fill="#FDEAF6" />
-        <rect x="76" y="113" width="42" height="9" rx="4.5" fill="#F0B6E4" />
-        <circle cx="142" cy="42" r="21" fill="#1E1248" />
+        <rect x="16" y="26" width="108" height="62" rx="22" fill="var(--color-slate-100)" />
+        <rect x="36" y="46" width="60" height="9" rx="4.5" fill="var(--color-blue-300)" />
+        <rect x="56" y="76" width="108" height="62" rx="22" fill="var(--color-blue-600)" />
+        <rect x="76" y="96" width="64" height="9" rx="4.5" fill="var(--color-blush-50)" />
+        <rect x="76" y="113" width="42" height="9" rx="4.5" fill="var(--color-blush-200)" />
+        <circle cx="142" cy="42" r="21" fill="var(--text-color-slate-900)" />
         <path
           d="M142 31V42L150 47"
-          stroke="#FFFFFF"
+          stroke="var(--color-surface)"
           strokeWidth="4"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -725,20 +728,20 @@ const TESTIMONIALS: Point[] = [
     desc: "“Students pick an open hour, pay the deposit and arrive ready to learn.”",
     art: (
       <>
-        <rect x="26" y="34" width="104" height="110" rx="18" fill="#EFE9FD" />
-        <rect x="26" y="34" width="22" height="110" rx="11" fill="#6D45D9" />
-        <rect x="62" y="84" width="50" height="9" rx="4.5" fill="#C9BBF5" />
-        <rect x="62" y="102" width="38" height="9" rx="4.5" fill="#F0B6E4" />
-        <rect x="62" y="120" width="46" height="9" rx="4.5" fill="#C9BBF5" />
-        <path d="M94 46v18c0 14 52 14 52 0V46z" fill="#6D45D9" />
-        <path d="M120 14L170 38L120 62L70 38z" fill="#1E1248" />
+        <rect x="26" y="34" width="104" height="110" rx="18" fill="var(--color-slate-100)" />
+        <rect x="26" y="34" width="22" height="110" rx="11" fill="var(--color-blue-600)" />
+        <rect x="62" y="84" width="50" height="9" rx="4.5" fill="var(--color-blue-300)" />
+        <rect x="62" y="102" width="38" height="9" rx="4.5" fill="var(--color-blush-200)" />
+        <rect x="62" y="120" width="46" height="9" rx="4.5" fill="var(--color-blue-300)" />
+        <path d="M94 46v18c0 14 52 14 52 0V46z" fill="var(--color-blue-600)" />
+        <path d="M120 14L170 38L120 62L70 38z" fill="var(--text-color-slate-900)" />
         <path
           d="M162 42V68"
-          stroke="#F0B6E4"
+          stroke="var(--color-blush-200)"
           strokeWidth="5"
           strokeLinecap="round"
         />
-        <circle cx="162" cy="74" r="7" fill="#F0B6E4" />
+        <circle cx="162" cy="74" r="7" fill="var(--color-blush-200)" />
       </>
     ),
   },
@@ -749,27 +752,27 @@ const TESTIMONIALS: Point[] = [
     desc: "“Clients see my open days and book their next retwist without the long chats.”",
     art: (
       <>
-        <circle cx="90" cy="80" r="70" fill="#EFE9FD" />
+        <circle cx="90" cy="80" r="70" fill="var(--color-slate-100)" />
         <path
           d="M56 66V122M70 54V130M110 54V130M124 66V122"
-          stroke="#1E1248"
+          stroke="var(--text-color-slate-900)"
           strokeWidth="12"
           strokeLinecap="round"
         />
-        <path d="M50 70a40 40 0 0 1 80 0z" fill="#1E1248" />
-        <path d="M50 146a40 32 0 0 1 80 0z" fill="#6D45D9" />
+        <path d="M50 70a40 40 0 0 1 80 0z" fill="var(--text-color-slate-900)" />
+        <path d="M50 146a40 32 0 0 1 80 0z" fill="var(--color-blue-600)" />
         <rect x="81" y="92" width="18" height="28" rx="9" fill="#A8693F" />
         <ellipse cx="90" cy="78" rx="24" ry="28" fill="#BF7F50" />
-        <path d="M65 70a25 25 0 0 1 50 0q-25-14-50 0z" fill="#1E1248" />
+        <path d="M65 70a25 25 0 0 1 50 0q-25-14-50 0z" fill="var(--text-color-slate-900)" />
         <path
           d="M82 90q8 7 16 0"
-          stroke="#1E1248"
+          stroke="var(--text-color-slate-900)"
           strokeWidth="3"
           strokeLinecap="round"
           fill="none"
         />
-        <circle cx="56" cy="104" r="7" fill="#F0B6E4" />
-        <circle cx="124" cy="104" r="7" fill="#F0B6E4" />
+        <circle cx="56" cy="104" r="7" fill="var(--color-blush-200)" />
+        <circle cx="124" cy="104" r="7" fill="var(--color-blush-200)" />
       </>
     ),
   },
@@ -780,15 +783,15 @@ const TESTIMONIALS: Point[] = [
     desc: "“The chair stays full and nobody has to wait around for their turn.”",
     art: (
       <>
-        <rect x="40" y="34" width="44" height="92" fill="#EFE9FD" />
+        <rect x="40" y="34" width="44" height="92" fill="var(--color-slate-100)" />
         <path
           d="M40 62L84 40V58L40 80zM40 98L84 76V94L40 116z"
-          fill="#6D45D9"
+          fill="var(--color-blue-600)"
         />
-        <path d="M40 80L84 58V66L40 88z" fill="#F0B6E4" />
-        <rect x="32" y="18" width="60" height="18" rx="9" fill="#1E1248" />
-        <rect x="32" y="124" width="60" height="18" rx="9" fill="#1E1248" />
-        <rect x="112" y="24" width="18" height="112" rx="9" fill="#6D45D9" />
+        <path d="M40 80L84 58V66L40 88z" fill="var(--color-blush-200)" />
+        <rect x="32" y="18" width="60" height="18" rx="9" fill="var(--text-color-slate-900)" />
+        <rect x="32" y="124" width="60" height="18" rx="9" fill="var(--text-color-slate-900)" />
+        <rect x="112" y="24" width="18" height="112" rx="9" fill="var(--color-blue-600)" />
         {[34, 48, 62, 76, 90, 104, 118].map((y) => (
           <rect
             key={y}
@@ -797,7 +800,7 @@ const TESTIMONIALS: Point[] = [
             width="28"
             height="7"
             rx="3.5"
-            fill="#C9BBF5"
+            fill="var(--color-blue-300)"
           />
         ))}
       </>
@@ -810,14 +813,14 @@ const TESTIMONIALS: Point[] = [
     desc: "“Deposits hold the date, and reminders get everyone there on time.”",
     art: (
       <>
-        <circle cx="128" cy="50" r="34" fill="#F0B6E4" />
-        <path d="M58 58l9-18h34l9 18z" fill="#1E1248" />
-        <rect x="20" y="54" width="128" height="84" rx="20" fill="#6D45D9" />
-        <rect x="20" y="78" width="128" height="14" fill="#C9BBF5" />
-        <circle cx="84" cy="96" r="32" fill="#1E1248" />
-        <circle cx="84" cy="96" r="20" fill="#C9BBF5" />
-        <circle cx="77" cy="89" r="6" fill="#FFFFFF" />
-        <circle cx="132" cy="67" r="5" fill="#FDEAF6" />
+        <circle cx="128" cy="50" r="34" fill="var(--color-blush-200)" />
+        <path d="M58 58l9-18h34l9 18z" fill="var(--text-color-slate-900)" />
+        <rect x="20" y="54" width="128" height="84" rx="20" fill="var(--color-blue-600)" />
+        <rect x="20" y="78" width="128" height="14" fill="var(--color-blue-300)" />
+        <circle cx="84" cy="96" r="32" fill="var(--text-color-slate-900)" />
+        <circle cx="84" cy="96" r="20" fill="var(--color-blue-300)" />
+        <circle cx="77" cy="89" r="6" fill="var(--color-surface)" />
+        <circle cx="132" cy="67" r="5" fill="var(--color-blush-50)" />
       </>
     ),
   },
@@ -843,19 +846,19 @@ function Deck({ items, height }: { items: Point[]; height: string }) {
               aria-label={open ? undefined : title}
               onClick={() => setActive(i)}
               onPointerMove={(e) => openOnHover(e, () => setActive(i))}
-              className={`relative min-w-0 shrink-0 basis-11 overflow-hidden bg-[#FDEAF6] text-left transition-all duration-[1400ms] ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:outline-2 focus-visible:outline-[#6D45D9] motion-reduce:transition-none lg:basis-20 ${open ? "h-full grow rounded-[2rem] p-1.5 sm:rounded-[2.25rem] sm:p-3" : "h-3/5 grow-0 rounded-3xl p-1.5 hover:h-2/3 hover:bg-[#EFE9FD] max-sm:hidden lg:p-3"}`}
+              className={`relative min-w-0 shrink-0 basis-11 overflow-hidden bg-blush-50 text-left transition-all duration-[1400ms] ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:outline-2 focus-visible:outline-blue-600 motion-reduce:transition-none lg:basis-20 ${open ? "h-full grow rounded-[2rem] p-1.5 sm:rounded-[2.25rem] sm:p-3" : "h-3/5 grow-0 rounded-3xl p-1.5 hover:h-2/3 hover:bg-slate-100 max-sm:hidden lg:p-3"}`}
             >
               {open ? (
-                <span className="step-in relative flex h-full flex-col rounded-[1.65rem] bg-white/80 p-3.5 min-[420px]:p-5 sm:pr-[48%] lg:p-8 lg:pr-[48%]">
+                <span className="step-in relative flex h-full flex-col rounded-[1.65rem] bg-surface/80 p-3.5 min-[420px]:p-5 sm:pr-[48%] lg:p-8 lg:pr-[48%]">
                   <span className="flex items-center justify-between">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#6D45D9] text-white">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-600 text-white">
                       <Icon size={20} />
                     </span>
-                    <span className="text-xs font-bold tracking-widest text-[#6D45D9]">
+                    <span className="text-xs font-bold tracking-widest text-blue-600">
                       0{i + 1}
                     </span>
                   </span>
-                  <span className="relative my-3 block min-h-0 flex-1 overflow-hidden rounded-2xl bg-gradient-to-br from-[#FDEAF6] to-[#C9BBF5] sm:absolute sm:inset-y-3 sm:right-3 sm:my-0 sm:w-[44%] sm:rounded-3xl">
+                  <span className="relative my-3 block min-h-0 flex-1 overflow-hidden rounded-2xl bg-gradient-to-br from-blush-50 to-blue-300 sm:absolute sm:inset-y-3 sm:right-3 sm:my-0 sm:w-[44%] sm:rounded-3xl">
                     {image ? (
                       <Image
                         src={image}
@@ -875,20 +878,20 @@ function Deck({ items, height }: { items: Point[]; height: string }) {
                       </svg>
                     )}
                   </span>
-                  <span className="mt-auto block text-xl font-bold leading-tight tracking-[-.5px] text-[#1E1248] sm:text-2xl lg:text-3xl">
+                  <span className="mt-auto block text-xl font-bold leading-tight tracking-[-.5px] text-slate-900 sm:text-2xl lg:text-3xl">
                     {title}
                   </span>
                   {tag && (
-                    <span className="mt-1.5 block text-[10px] font-bold uppercase tracking-[.12em] text-[#6D45D9] sm:text-xs">
+                    <span className="mt-1.5 block text-[10px] font-bold uppercase tracking-[.12em] text-blue-600 sm:text-xs">
                       {tag}
                     </span>
                   )}
-                  <span className="mt-2 block max-w-md text-[13px] leading-5 text-[#62597F] sm:text-base sm:leading-6">
+                  <span className="mt-2 block max-w-md text-[13px] leading-5 text-slate-500 sm:text-base sm:leading-6">
                     {desc}
                   </span>
                 </span>
               ) : (
-                <span className="flex h-full items-center justify-center rounded-2xl bg-gradient-to-b from-[#C9BBF5] to-[#F0B6E4] text-[#1E1248]">
+                <span className="flex h-full items-center justify-center rounded-2xl bg-gradient-to-b from-blue-300 to-blush-200 text-slate-900">
                   <Icon size={18} className="shrink-0" />
                 </span>
               )}
@@ -908,7 +911,7 @@ function BookingWidget() {
   ) : (
     <div
       aria-hidden
-      className="min-h-[640px] rounded-[28px] bg-[#FDEAF6] sm:rounded-[36px]"
+      className="min-h-[640px] rounded-[28px] bg-blush-50 sm:rounded-[36px]"
     />
   );
 }
@@ -1024,6 +1027,7 @@ function BookingPanel() {
       return setError("Enter your name and email to continue.");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
       return setError("Enter a valid email address.");
+    if (textError("name", name) || textError("email", email)) return;
     setError("");
     goTo("payment");
   }
@@ -1050,36 +1054,36 @@ function BookingPanel() {
   }
 
   const primaryBtn =
-    "group inline-flex items-center justify-center gap-2 rounded-full bg-[#6D45D9] px-6 py-3.5 text-sm font-semibold text-white transition duration-300 hover:bg-[#5632B8] disabled:cursor-not-allowed disabled:bg-[#C9BBF5]";
+    "group inline-flex items-center justify-center gap-2 rounded-full bg-blue-600 px-6 py-3.5 text-sm font-semibold text-white transition duration-300 hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300";
   const arrow =
     "stroke-[1.75] transition-transform duration-300 group-hover:translate-x-0.5";
 
   const backBtn =
-    "group mb-5 inline-flex items-center gap-1.5 rounded-full bg-[#EFE9FD] px-4 py-2.5 text-xs font-bold text-[#6D45D9] transition hover:bg-[#C9BBF5]/60";
+    "group mb-5 inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-4 py-2.5 text-xs font-bold text-blue-600 transition hover:bg-blue-300/60";
   const backArrow =
     "transition-transform duration-300 group-hover:-translate-x-1";
 
   return (
     <div
       ref={panel}
-      className="grid scroll-mt-24 gap-3 rounded-[28px] bg-[#FDEAF6] p-2.5 shadow-[0_24px_60px_-20px_rgba(30,18,72,.14)] ring-1 ring-[#F0B6E4]/40 sm:gap-4 sm:rounded-[36px] sm:p-4 lg:grid-cols-[.85fr_1.7fr] lg:p-5"
+      className="grid scroll-mt-24 gap-3 rounded-[28px] bg-blush-50 p-2.5 shadow-[0_24px_60px_-20px_rgba(30,18,72,.14)] ring-1 ring-blush-200/40 sm:gap-4 sm:rounded-[36px] sm:p-4 lg:grid-cols-[.85fr_1.7fr] lg:p-5"
     >
-      <div className="flex min-w-0 flex-col justify-between gap-5 rounded-[22px] bg-[#F8F6FC] p-4 sm:rounded-[26px] sm:p-6">
+      <div className="flex min-w-0 flex-col justify-between gap-5 rounded-[22px] bg-slate-50 p-4 sm:rounded-[26px] sm:p-6">
         <div>
           <div className="flex items-center gap-3">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#6D45D9] to-[#F0B6E4] text-lg font-bold text-white">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-blush-200 text-lg font-bold text-white">
               N
             </span>
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-[.16em] text-[#6D45D9]">
+              <p className="text-[11px] font-bold uppercase tracking-[.16em] text-blue-600">
                 Live booking preview
               </p>
-              <h3 className="mt-0.5 text-lg font-bold leading-tight tracking-[-.5px] text-[#1E1248]">
+              <h3 className="mt-0.5 text-lg font-bold leading-tight tracking-[-.5px] text-slate-900">
                 Book a session with Ndeapo
               </h3>
             </div>
           </div>
-          <p className="mt-6 text-xs font-bold uppercase tracking-[.13em] text-[#787191]">
+          <p className="mt-6 text-xs font-bold uppercase tracking-[.13em] text-slate-400">
             {step === "schedule" ? "1. Choose a service" : "Your service"}
           </p>
           <div
@@ -1094,25 +1098,25 @@ function BookingPanel() {
                 disabled={step !== "schedule"}
                 aria-pressed={serviceId === item.id}
                 onClick={() => setServiceId(item.id)}
-                className={`flex w-full flex-col rounded-2xl border-2 bg-white p-4 text-left transition duration-300 enabled:hover:-translate-y-0.5 enabled:hover:shadow-md ${serviceId === item.id ? "border-[#6D45D9] shadow-sm" : "border-transparent"}`}
+                className={`flex w-full flex-col rounded-2xl border-2 bg-surface p-4 text-left transition duration-300 enabled:hover:-translate-y-0.5 enabled:hover:shadow-md ${serviceId === item.id ? "border-blue-600 shadow-sm" : "border-transparent"}`}
               >
                 <span className="flex items-start justify-between gap-3">
-                  <span className="text-sm font-semibold text-[#1E1248]">
+                  <span className="text-sm font-semibold text-slate-900">
                     {item.name}
                   </span>
                   {serviceId === item.id && (
                     <Check
                       size={17}
-                      className="pop-in shrink-0 text-[#6D45D9]"
+                      className="pop-in shrink-0 text-blue-600"
                     />
                   )}
                 </span>
-                <span className="mb-3 mt-1 block text-xs leading-5 text-[#62597F]">
+                <span className="mb-3 mt-1 block text-xs leading-5 text-slate-500">
                   {item.description}
                 </span>
-                <span className="mt-auto flex items-center justify-between gap-2 text-xs font-semibold text-[#62597F]">
+                <span className="mt-auto flex items-center justify-between gap-2 text-xs font-semibold text-slate-500">
                   <span>{item.duration} min</span>
-                  <span className="text-[#1E1248]">
+                  <span className="text-slate-900">
                     {money(item.price)}
                     {item.unit === "hour" ? " / hr" : ""}
                   </span>
@@ -1122,25 +1126,25 @@ function BookingPanel() {
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#EFE9FD] p-4 ring-1 ring-[#C9BBF5]/60">
+        <div className="rounded-2xl bg-slate-100 p-4 ring-1 ring-blue-300/60">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-bold text-[#403563]">
+            <span className="text-sm font-bold text-slate-700">
               Deposit due
             </span>
-            <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-[.12em] text-[#6D45D9]">
+            <span className="rounded-full bg-surface px-2.5 py-1 text-[10px] font-bold uppercase tracking-[.12em] text-blue-600">
               30% deposit
             </span>
           </div>
           <p
             key={deposit}
-            className="hero-in mt-1 text-3xl font-bold tracking-[-1px] text-[#6D45D9]"
+            className="hero-in mt-1 text-3xl font-bold tracking-[-1px] text-blue-600"
           >
             {money(deposit)}
           </p>
-          <p className="mt-1 text-xs leading-5 text-[#62597F]">
+          <p className="mt-1 text-xs leading-5 text-slate-500">
             {money(service.price)} total, {money(balance)} at the session
           </p>
-          <p className="mt-3 flex items-center gap-2 border-t border-[#C9BBF5]/60 pt-3 text-xs font-semibold text-[#403563]">
+          <p className="mt-3 flex items-center gap-2 border-t border-blue-300/60 pt-3 text-xs font-semibold text-slate-700">
             <CalendarDays size={14} className="shrink-0" />
             {formattedDate}
             {selectedTime && `, ${selectedTime}`}
@@ -1148,17 +1152,17 @@ function BookingPanel() {
         </div>
       </div>
 
-      <div className="flex min-w-0 flex-col rounded-[22px] bg-white p-4 sm:rounded-[26px] sm:p-6">
+      <div className="flex min-w-0 flex-col rounded-[22px] bg-surface p-4 sm:rounded-[26px] sm:p-6">
         <ol className="mb-6 grid grid-cols-4 gap-2">
           {BOOKING_STEPS.map(([id, label], i) => (
             <li
               key={id}
               aria-current={i === stepIndex ? "step" : undefined}
-              className={`text-[11px] font-bold transition-colors duration-500 ${i <= stepIndex ? "text-[#6D45D9]" : "text-[#787191]"}`}
+              className={`text-[11px] font-bold transition-colors duration-500 ${i <= stepIndex ? "text-blue-600" : "text-slate-400"}`}
             >
-              <span className="mb-1.5 block h-2 overflow-hidden rounded-full bg-[#EFE9FD]">
+              <span className="mb-1.5 block h-2 overflow-hidden rounded-full bg-slate-100">
                 <span
-                  className={`block h-full origin-left rounded-full bg-[#6D45D9] transition-transform duration-500 motion-reduce:transition-none ${i <= stepIndex ? "scale-x-100" : "scale-x-0"}`}
+                  className={`block h-full origin-left rounded-full bg-blue-600 transition-transform duration-500 motion-reduce:transition-none ${i <= stepIndex ? "scale-x-100" : "scale-x-0"}`}
                 />
               </span>
               {label}
@@ -1173,7 +1177,7 @@ function BookingPanel() {
         >
           <div
             key={String(verified)}
-            className={`pop-in flex h-16 w-16 items-center justify-center rounded-full ${verified ? "bg-[#eaf8f0] text-[#219765]" : "bg-[#EFE9FD] text-[#6D45D9]"}`}
+            className={`pop-in flex h-16 w-16 items-center justify-center rounded-full ${verified ? "bg-[#eaf8f0] text-[#219765]" : "bg-slate-100 text-blue-600"}`}
           >
             {verified ? (
               <Check size={30} strokeWidth={2.5} />
@@ -1181,10 +1185,10 @@ function BookingPanel() {
               <Clock3 size={28} className="animate-pulse" />
             )}
           </div>
-          <h4 className="mt-5 text-2xl font-bold tracking-[-.8px] text-[#1E1248]">
+          <h4 className="mt-5 text-2xl font-bold tracking-[-.8px] text-slate-900">
             {verified ? "You are all booked in" : "Awaiting verification"}
           </h4>
-          <p className="mt-2 max-w-sm text-sm leading-6 text-[#62597F]">
+          <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">
             {verified
               ? `Your demo booking for ${service.name.toLowerCase()} is saved in this browser.`
               : "The provider checks the transfer, then confirms your slot."}
@@ -1197,10 +1201,10 @@ function BookingPanel() {
             ].map(([label, done]) => (
               <li
                 key={String(label)}
-                className={`flex items-center gap-3 rounded-full px-4 py-2.5 font-semibold transition-colors duration-500 ${done ? "bg-[#EFE9FD] text-[#1E1248]" : "bg-[#F8F6FC] text-[#787191]"}`}
+                className={`flex items-center gap-3 rounded-full px-4 py-2.5 font-semibold transition-colors duration-500 ${done ? "bg-slate-100 text-slate-900" : "bg-slate-50 text-slate-400"}`}
               >
                 <span
-                  className={`flex h-5 w-5 items-center justify-center rounded-full transition-colors duration-500 ${done ? "bg-[#6D45D9] text-white" : "bg-[#E4DBFB]"}`}
+                  className={`flex h-5 w-5 items-center justify-center rounded-full transition-colors duration-500 ${done ? "bg-blue-600 text-white" : "bg-slate-200"}`}
                 >
                   {done && <Check size={12} strokeWidth={3} />}
                 </span>
@@ -1208,7 +1212,7 @@ function BookingPanel() {
               </li>
             ))}
           </ol>
-          <div className="mt-4 w-full max-w-md space-y-3 rounded-2xl bg-[#F8F6FC] p-4 text-left text-sm">
+          <div className="mt-4 w-full max-w-md space-y-3 rounded-2xl bg-slate-50 p-4 text-left text-sm">
             {[
               ["Reference", bookings[0]?.id ?? "Saved locally"],
               ["When", `${formattedDate}, ${selectedTime}`],
@@ -1217,7 +1221,7 @@ function BookingPanel() {
               ["Balance at session", money(balance)],
             ].map(([k, v]) => (
               <div key={k} className="flex justify-between gap-3">
-                <span className="text-[#62597F]">{k}</span>
+                <span className="text-slate-500">{k}</span>
                 <strong className="text-right">{v}</strong>
               </div>
             ))}
@@ -1243,10 +1247,10 @@ function BookingPanel() {
           >
             <ChevronLeft size={15} className={backArrow} /> Back to details
           </button>
-          <h4 className="text-xl font-bold tracking-[-.6px] text-[#1E1248]">
+          <h4 className="text-xl font-bold tracking-[-.6px] text-slate-900">
             Pay your deposit
           </h4>
-          <p className="mt-1 text-sm leading-6 text-[#62597F]">
+          <p className="mt-1 text-sm leading-6 text-slate-500">
             Send {money(deposit)} to lock the slot, then confirm it was sent.
           </p>
           <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
@@ -1256,32 +1260,32 @@ function BookingPanel() {
                 type="button"
                 aria-pressed={methodId === id}
                 onClick={() => setMethodId(id)}
-                className={`flex items-start gap-3 rounded-2xl border-2 p-4 text-left transition duration-300 hover:-translate-y-0.5 ${methodId === id ? "border-[#6D45D9] bg-[#F8F6FC]" : "border-[#EFE9FD] hover:border-[#C9BBF5]"}`}
+                className={`flex items-start gap-3 rounded-2xl border-2 p-4 text-left transition duration-300 hover:-translate-y-0.5 ${methodId === id ? "border-blue-600 bg-slate-50" : "border-slate-100 hover:border-blue-300"}`}
               >
                 <span
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors duration-300 ${methodId === id ? "bg-[#6D45D9] text-white" : "bg-[#EFE9FD] text-[#6D45D9]"}`}
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors duration-300 ${methodId === id ? "bg-blue-600 text-white" : "bg-slate-100 text-blue-600"}`}
                 >
                   <Icon size={18} />
                 </span>
                 <span>
-                  <span className="block text-sm font-bold text-[#1E1248]">
+                  <span className="block text-sm font-bold text-slate-900">
                     {label}
                   </span>
-                  <span className="mt-0.5 block text-xs leading-5 text-[#62597F]">
+                  <span className="mt-0.5 block text-xs leading-5 text-slate-500">
                     {hint}
                   </span>
                 </span>
               </button>
             ))}
           </div>
-          <div className="mt-4 space-y-3 rounded-2xl bg-[#FDEAF6] p-4 text-sm">
+          <div className="mt-4 space-y-3 rounded-2xl bg-blush-50 p-4 text-sm">
             {[
               ["Pay to", "Ndeapo (sample provider)"],
               ["Amount", money(deposit)],
               ["Payment reference", reference],
             ].map(([k, v]) => (
               <div key={k} className="flex justify-between gap-3">
-                <span className="text-[#62597F]">{k}</span>
+                <span className="text-slate-500">{k}</span>
                 <strong className="text-right">{v}</strong>
               </div>
             ))}
@@ -1293,7 +1297,7 @@ function BookingPanel() {
           >
             Confirm payment sent <ArrowRight size={16} className={arrow} />
           </button>
-          <p className="mt-3 text-xs leading-5 text-[#787191]">
+          <p className="mt-3 text-xs leading-5 text-slate-400">
             Demo only: please do not send money. Nothing is charged.
           </p>
         </div>
@@ -1306,14 +1310,15 @@ function BookingPanel() {
           >
             <ChevronLeft size={15} className={backArrow} /> Back to times
           </button>
-          <h4 className="text-xl font-bold tracking-[-.6px] text-[#1E1248]">
+          <h4 className="text-xl font-bold tracking-[-.6px] text-slate-900">
             Your details
           </h4>
-          <p className="mt-1 text-sm text-[#62597F]">Who should we expect?</p>
+          <p className="mt-1 text-sm text-slate-500">Who should we expect?</p>
           <div className="mt-6 grid gap-5 sm:grid-cols-2">
-            <label className="block text-sm font-semibold text-[#403563]">
+            <label className="block text-sm font-semibold text-slate-700">
               Full name
-              <input
+              <TextInput
+                kind="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 autoComplete="name"
@@ -1321,9 +1326,10 @@ function BookingPanel() {
                 className={INPUT}
               />
             </label>
-            <label className="block text-sm font-semibold text-[#403563]">
+            <label className="block text-sm font-semibold text-slate-700">
               Email address
-              <input
+              <TextInput
+                kind="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 type="email"
@@ -1344,32 +1350,32 @@ function BookingPanel() {
           >
             Continue to deposit <ArrowRight size={16} className={arrow} />
           </button>
-          <p className="mt-4 flex items-center gap-2 text-xs text-[#787191]">
-            <ShieldCheck size={15} className="shrink-0 text-[#6D45D9]" /> Your
+          <p className="mt-4 flex items-center gap-2 text-xs text-slate-400">
+            <ShieldCheck size={15} className="shrink-0 text-blue-600" /> Your
             details are only used for this demo.
           </p>
         </form>
       ) : (
         <div className="demo-in flex flex-1 flex-col gap-5">
           <div className="flex flex-1 flex-col">
-            <p className="text-xs font-bold uppercase tracking-[.13em] text-[#787191]">
+            <p className="text-xs font-bold uppercase tracking-[.13em] text-slate-400">
               2. Pick a date and time
             </p>
             <div className="mt-4 flex items-center justify-between">
-              <h4 className="font-bold text-[#1E1248]">{monthLabel}</h4>
+              <h4 className="font-bold text-slate-900">{monthLabel}</h4>
               <div className="flex gap-1">
                 <button
                   aria-label="Previous month"
                   onClick={() => setMonthOffset((v) => Math.max(0, v - 1))}
                   disabled={monthOffset === 0}
-                  className="flex h-10 w-10 items-center justify-center rounded-full text-[#62597F] transition duration-300 hover:bg-[#EFE9FD] disabled:opacity-30"
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition duration-300 hover:bg-slate-100 disabled:opacity-30"
                 >
                   <ChevronLeft size={17} />
                 </button>
                 <button
                   aria-label="Next month"
                   onClick={() => setMonthOffset((v) => Math.min(5, v + 1))}
-                  className="flex h-10 w-10 items-center justify-center rounded-full text-[#62597F] transition duration-300 hover:bg-[#EFE9FD]"
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition duration-300 hover:bg-slate-100"
                 >
                   <ChevronRight size={17} />
                 </button>
@@ -1379,7 +1385,7 @@ function BookingPanel() {
               {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
                 <span
                   key={`${d}-${i}`}
-                  className="pb-2 text-[11px] font-bold text-[#787191]"
+                  className="pb-2 text-[11px] font-bold text-slate-400"
                 >
                   {d}
                 </span>
@@ -1400,7 +1406,7 @@ function BookingPanel() {
                     key={day}
                     disabled={disabled}
                     onClick={() => chooseDay(day)}
-                    className={`flex min-h-11 w-full items-center justify-center rounded-xl text-sm font-medium transition-colors duration-150 ${active ? "bg-[#6D45D9] text-white shadow-sm" : disabled ? "cursor-not-allowed text-[#C7C4D1]" : "bg-[#EFE9FD]/70 text-[#403563] hover:bg-[#C9BBF5]"}`}
+                    className={`flex min-h-11 w-full items-center justify-center rounded-xl text-sm font-medium transition-colors duration-150 ${active ? "bg-blue-600 text-white shadow-sm" : disabled ? "cursor-not-allowed text-[#C7C4D1]" : "bg-slate-100/70 text-slate-700 hover:bg-blue-300"}`}
                   >
                     {day}
                   </button>
@@ -1408,16 +1414,16 @@ function BookingPanel() {
               })}
             </div>
           </div>
-            <div className="border-t border-[#EFE9FD] pt-5">
+            <div className="border-t border-slate-100 pt-5">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-bold text-[#1E1248]">
+                <p className="text-sm font-bold text-slate-900">
                   {selectedDate.toLocaleDateString("en", {
                     weekday: "long",
                     day: "numeric",
                     month: "short",
                   })}
                 </p>
-                <span className="text-xs text-[#787191]">Available times</span>
+                <span className="text-xs text-slate-400">Available times</span>
               </div>
               <div className="mt-3 grid grid-cols-4 gap-2">
                 {TIMES.map((time, i) => {
@@ -1427,7 +1433,7 @@ function BookingPanel() {
                       key={time}
                       disabled={unavailable}
                       onClick={() => setSelectedTime(time)}
-                      className={`rounded-xl border px-1 py-3 text-sm font-semibold transition-colors duration-150 ${selectedTime === time ? "border-[#6D45D9] bg-[#6D45D9] text-white" : unavailable ? "cursor-not-allowed border-[#EFE9FD] text-[#C7C4D1] line-through" : "border-[#E4DBFB] text-[#403563] hover:border-[#6D45D9] hover:text-[#6D45D9]"}`}
+                      className={`rounded-xl border px-1 py-3 text-sm font-semibold transition-colors duration-150 ${selectedTime === time ? "border-blue-600 bg-blue-600 text-white" : unavailable ? "cursor-not-allowed border-slate-100 text-[#C7C4D1] line-through" : "border-slate-200 text-slate-700 hover:border-blue-600 hover:text-blue-600"}`}
                     >
                       {time}
                     </button>
@@ -1441,7 +1447,7 @@ function BookingPanel() {
               >
                 Continue <ArrowRight size={16} className={arrow} />
               </button>
-              <p className="mt-3 text-center text-[11px] text-[#787191]">
+              <p className="mt-3 text-center text-[11px] text-slate-400">
                 This is a sample schedule. Real availability will come from the
                 Bookit API.
               </p>
@@ -1498,7 +1504,7 @@ function PaymentsSection() {
   return (
     <section
       id="payments"
-      className="scroll-mt-24 border-y border-[#EFE9FD] bg-[#F8F6FC] px-4 py-16 sm:px-8 md:py-20 lg:py-28"
+      className="scroll-mt-24 border-y border-slate-100 bg-slate-50 px-4 py-16 sm:px-8 md:py-20 lg:py-28"
     >
       <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-2">
         <Reveal>
@@ -1506,7 +1512,7 @@ function PaymentsSection() {
           <h2 className={`${H2} leading-tight`}>
             Deposit paid. Invite sent. Nobody forgets.
           </h2>
-          <p className="mt-5 max-w-lg text-base leading-7 text-[#62597F]">
+          <p className="mt-5 max-w-lg text-base leading-7 text-slate-500">
             Once a customer confirms and pays a deposit, everything else happens
             on its own, for both sides of the booking.
           </p>
@@ -1518,15 +1524,15 @@ function PaymentsSection() {
           className="grid min-w-0 items-start gap-4 md:grid-cols-2 lg:grid-cols-1"
         >
           <div
-            className={`rounded-[24px] border border-[#E4DBFB] bg-white p-5 shadow-[0_18px_50px_rgba(30,18,72,.06)] sm:p-7 ${CARD_HOVER}`}
+            className={`rounded-[24px] border border-slate-200 bg-surface p-5 shadow-[0_18px_50px_rgba(30,18,72,.06)] sm:p-7 ${CARD_HOVER}`}
           >
-            <div className="flex items-center gap-4 border-b border-[#EFE9FD] pb-5">
+            <div className="flex items-center gap-4 border-b border-slate-100 pb-5">
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#eaf8f0] text-[#219765]">
                 <Check size={24} strokeWidth={2.5} />
               </span>
               <div>
-                <p className="text-xs text-[#787191]">Payment confirmation</p>
-                <h3 className="text-lg font-bold text-[#1E1248]">
+                <p className="text-xs text-slate-400">Payment confirmation</p>
+                <h3 className="text-lg font-bold text-slate-900">
                   Deposit received
                 </h3>
               </div>
@@ -1537,15 +1543,15 @@ function PaymentsSection() {
             <div className="mt-4 space-y-3 text-sm">
               {rows.map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-3">
-                  <span className="text-[#62597F]">{k}</span>
-                  <strong className="text-right text-[#1E1248]">{v}</strong>
+                  <span className="text-slate-500">{k}</span>
+                  <strong className="text-right text-slate-900">{v}</strong>
                 </div>
               ))}
             </div>
           </div>
 
           <div
-            className={`rounded-[24px] bg-[#1E1248] p-5 text-white sm:p-6 ${CARD_HOVER}`}
+            className={`rounded-[24px] bg-ink p-5 text-white sm:p-6 ${CARD_HOVER}`}
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm font-bold">Calendar notifications</p>
@@ -1554,7 +1560,7 @@ function PaymentsSection() {
                   <button
                     key={v}
                     onClick={() => setLead(v)}
-                    className={`rounded-full px-3 py-1.5 transition duration-200 ${lead === v ? "bg-white text-[#1E1248]" : "text-[#C9BBF5] hover:text-white"}`}
+                    className={`rounded-full px-3 py-1.5 transition duration-200 ${lead === v ? "bg-surface text-slate-900" : "text-[#C9BBF5] hover:text-white"}`}
                   >
                     {v}h before
                   </button>
@@ -1567,7 +1573,7 @@ function PaymentsSection() {
                   key={`${i}-${lead}`}
                   className="pop-in flex items-start gap-3 rounded-2xl bg-white/10 p-3.5 transition duration-300 hover:bg-white/15"
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#6D45D9]">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600">
                     <Icon size={17} />
                   </span>
                   <div className="min-w-0">
@@ -1602,7 +1608,7 @@ export default function HomePage() {
 
   return (
     <main
-      className={`${GeistSans.className} min-h-screen overflow-x-hidden bg-white text-[#1E1248] antialiased selection:bg-[#F0B6E4] selection:text-[#1E1248]`}
+      className={`${GeistSans.className} min-h-screen overflow-x-hidden bg-surface text-slate-900 antialiased selection:bg-blush-200 selection:text-slate-900`}
     >
       <style jsx global>{`
         html {
@@ -1686,12 +1692,12 @@ export default function HomePage() {
           margin: 0 -4px;
           flex: none;
           background:
-            radial-gradient(circle at 50% 0, transparent 11px, #fdeaf6 11.5px)
+            radial-gradient(circle at 50% 0, transparent 11px, var(--color-blush-50) 11.5px)
               top / 100% 50% no-repeat,
             radial-gradient(
                 circle at 50% 100%,
                 transparent 11px,
-                #fdeaf6 11.5px
+                var(--color-blush-50) 11.5px
               )
               bottom / 100% 50% no-repeat;
         }
@@ -1715,7 +1721,7 @@ export default function HomePage() {
 
       {/* Floating navigation */}
       <header className="fixed left-0 right-0 top-3 z-50 px-3 sm:top-5 sm:px-4">
-        <nav className="mx-auto flex max-w-6xl items-center justify-between gap-3 rounded-full border border-white/80 bg-white/90 px-4 py-2.5 shadow-[0_8px_35px_rgba(30,18,72,.08)] backdrop-blur-xl sm:px-7 sm:py-3">
+        <nav className="mx-auto flex max-w-6xl items-center justify-between gap-3 rounded-full border border-surface/80 bg-surface/90 px-4 py-2.5 shadow-[0_8px_35px_rgba(30,18,72,.08)] backdrop-blur-xl sm:px-7 sm:py-3">
           <Brand href="#" />
           {/* Middle: section anchors only */}
           <div className="hidden items-center gap-6 lg:flex xl:gap-8">
@@ -1723,7 +1729,7 @@ export default function HomePage() {
               <a
                 key={href}
                 href={href}
-                className="text-[13px] font-medium text-[#62597F] transition hover:text-[#1E1248]"
+                className="text-[13px] font-medium text-slate-500 transition hover:text-slate-900"
               >
                 {label}
               </a>
@@ -1734,7 +1740,7 @@ export default function HomePage() {
             {/* Book a service — desktop only; on mobile it's in the dropdown */}
             <Link
               href="/book"
-              className="hidden items-center gap-1.5 rounded-full border border-[#E4DBFB] bg-white px-4 py-2 text-[13px] font-semibold text-[#6D45D9] transition duration-300 hover:-translate-y-0.5 hover:border-[#6D45D9] hover:bg-[#F8F6FC] lg:inline-flex"
+              className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-surface px-4 py-2 text-[13px] font-semibold text-blue-600 transition duration-300 hover:-translate-y-0.5 hover:border-blue-600 hover:bg-slate-50 lg:inline-flex"
             >
               Book a service
             </Link>
@@ -1748,11 +1754,12 @@ export default function HomePage() {
               className="!px-5 !py-2.5 text-[13px] max-lg:!hidden"
             />
 
+            <ThemeToggle />
             <button
               onClick={() => setMobileOpen((v) => !v)}
               aria-label="Toggle navigation"
               aria-expanded={mobileOpen}
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-[#F8F6FC] text-[#403563] transition duration-300 hover:bg-[#EFE9FD] lg:hidden"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-50 text-slate-700 transition duration-300 hover:bg-slate-100 lg:hidden"
             >
               <span
                 className={`transition-transform duration-300 ${mobileOpen ? "rotate-90" : ""}`}
@@ -1763,13 +1770,13 @@ export default function HomePage() {
           </div>
         </nav>
         {mobileOpen && (
-          <div className="pop-in mx-auto mt-2 max-w-6xl rounded-3xl border border-[#EFE9FD] bg-white p-4 shadow-xl lg:hidden">
+          <div className="pop-in mx-auto mt-2 max-w-6xl rounded-3xl border border-slate-100 bg-surface p-4 shadow-xl lg:hidden">
             {NAV.map(([label, href]) => (
               <a
                 key={href}
                 href={href}
                 onClick={() => setMobileOpen(false)}
-                className="block rounded-xl px-4 py-3 text-sm font-semibold text-[#403563] hover:bg-[#F8F6FC]"
+                className="block rounded-xl px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 {label}
               </a>
@@ -1778,7 +1785,7 @@ export default function HomePage() {
             <Link
               href="/book"
               onClick={() => setMobileOpen(false)}
-              className="block rounded-xl px-4 py-3 text-sm font-semibold text-[#6D45D9] hover:bg-[#F8F6FC]"
+              className="block rounded-xl px-4 py-3 text-sm font-semibold text-blue-600 hover:bg-slate-50"
             >
               Book a service
             </Link>
@@ -1800,17 +1807,17 @@ export default function HomePage() {
         id="welcome"
         className="relative px-5 pb-6 pt-28 sm:px-8 sm:pb-8 sm:pt-36 lg:pt-44"
       >
-        <div className="pointer-events-none absolute -right-40 top-20 h-[500px] w-[500px] rounded-full bg-[#FDEAF6] blur-3xl" />
+        <div className="pointer-events-none absolute -right-40 top-20 h-[500px] w-[500px] rounded-full bg-blush-50 blur-3xl" />
         <div className="relative mx-auto grid max-w-6xl items-center gap-10 md:grid-cols-2 md:gap-6 lg:grid-cols-[1.03fr_.97fr] lg:gap-5">
           <div className="hero-in max-w-xl">
-            <div className="inline-flex items-center rounded-full border border-[#E4DBFB] bg-white px-3.5 py-2 text-xs font-semibold text-[#403563] shadow-sm">
+            <div className="inline-flex items-center rounded-full border border-slate-200 bg-surface px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm">
               A simpler way to make time
             </div>
-            <h1 className="mt-6 text-[clamp(2.4rem,11vw,4.5rem)] font-semibold leading-[1] md:text-[3.25rem] lg:text-[clamp(4rem,6.5vw,5.6rem)] tracking-[-.06em] text-[#1E1248] sm:mt-7 sm:tracking-[-.075em]">
+            <h1 className="mt-6 text-[clamp(2.4rem,11vw,4.5rem)] font-semibold leading-[1] md:text-[3.25rem] lg:text-[clamp(4rem,6.5vw,5.6rem)] tracking-[-.06em] text-slate-900 sm:mt-7 sm:tracking-[-.075em]">
               Good things happen when you{" "}
-              <span className="text-[#6D45D9]">book it.</span>
+              <span className="text-blue-600">book it.</span>
             </h1>
-            <p className="mt-5 max-w-lg text-base leading-7 text-[#62597F] sm:mt-6 sm:text-lg sm:leading-8">
+            <p className="mt-5 max-w-lg text-base leading-7 text-slate-500 sm:mt-6 sm:text-lg sm:leading-8">
               Bookit makes it easier for people to find the services they need
               and for service providers to manage the time they have.
             </p>
@@ -1823,7 +1830,7 @@ export default function HomePage() {
               />
               <Link
                 href={account.href}
-                className="inline-flex w-full items-center justify-center rounded-full border border-[#E4DBFB] bg-white px-6 py-3.5 text-sm font-semibold text-[#1E1248] transition hover:border-[#6D45D9] hover:text-[#6D45D9] sm:w-auto"
+                className="inline-flex w-full items-center justify-center rounded-full border border-slate-200 bg-surface px-6 py-3.5 text-sm font-semibold text-slate-900 transition hover:border-blue-600 hover:text-blue-600 sm:w-auto"
               >
                 {account.label}
               </Link>
@@ -1831,22 +1838,22 @@ export default function HomePage() {
               <ComingSoon className="w-full sm:w-auto" />
               */}
             </div>
-            <div className="mt-10 flex items-center gap-5 border-t border-[#EFE9FD] pt-6">
+            <div className="mt-10 flex items-center gap-5 border-t border-slate-100 pt-6">
               <div className="flex -space-x-2">
                 {["#F0B6E4", "#C9BBF5", "#FDEAF6"].map((color, i) => (
                   <span
                     key={i}
-                    className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-[#403563] transition duration-300 hover:-translate-y-1 hover:-rotate-12"
+                    className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-surface text-[10px] font-bold text-[#403563] transition duration-300 hover:-translate-y-1 hover:-rotate-12"
                     style={{ background: color }}
                   >
                     {["T", "M", "A"][i]}
                   </span>
                 ))}
               </div>
-              <p className="text-xs leading-5 text-[#787191]">
+              <p className="text-xs leading-5 text-slate-400">
                 One link. Clear availability.
                 <br />
-                <span className="font-semibold text-[#62597F]">
+                <span className="font-semibold text-slate-500">
                   Less admin, more doing.
                 </span>
               </p>
@@ -1860,13 +1867,13 @@ export default function HomePage() {
               <CalendarIllustration />
             </div>
             <div
-              className="float absolute bottom-2 left-2 hidden rounded-2xl border border-white bg-white/90 px-4 py-3 shadow-[0_12px_35px_rgba(30,18,72,.08)] backdrop-blur sm:block"
+              className="float absolute bottom-2 left-2 hidden rounded-2xl border border-surface bg-surface/90 px-4 py-3 shadow-[0_12px_35px_rgba(30,18,72,.08)] backdrop-blur sm:block"
               style={{ animationDelay: "1s" }}
             >
-              <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#787191]">
+              <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-slate-400">
                 The Bookit difference
               </p>
-              <p className="mt-1 text-sm font-bold text-[#1E1248]">
+              <p className="mt-1 text-sm font-bold text-slate-900">
                 Your time, made simpler.
               </p>
             </div>
@@ -1876,7 +1883,7 @@ export default function HomePage() {
 
       {/* Value strip */}
       <Tide />
-      <section className="bg-[#FDEAF6] px-5 pb-10 pt-4 sm:px-8">
+      <section className="bg-blush-50 px-5 pb-10 pt-4 sm:px-8">
         <div className="mx-auto grid max-w-6xl gap-5 sm:grid-cols-3 sm:gap-8">
           {[
             [
@@ -1900,12 +1907,12 @@ export default function HomePage() {
               delay={i * 100}
               className="group flex items-start gap-4"
             >
-              <span className="inline-block pt-0.5 text-xs font-bold tracking-widest text-[#6D45D9] transition duration-300 group-hover:-rotate-12 group-hover:scale-125">
+              <span className="inline-block pt-0.5 text-xs font-bold tracking-widest text-blue-600 transition duration-300 group-hover:-rotate-12 group-hover:scale-125">
                 {n}
               </span>
               <div>
-                <h3 className="text-sm font-bold text-[#1E1248]">{title}</h3>
-                <p className="mt-1 text-xs leading-5 text-[#62597F]">{desc}</p>
+                <h3 className="text-sm font-bold text-slate-900">{title}</h3>
+                <p className="mt-1 text-xs leading-5 text-slate-500">{desc}</p>
               </div>
             </Reveal>
           ))}
@@ -1923,7 +1930,7 @@ export default function HomePage() {
             <h2 className={H2}>
               From searching to scheduled. Without the back-and-forth.
             </h2>
-            <p className="mt-5 text-base leading-7 text-[#62597F]">
+            <p className="mt-5 text-base leading-7 text-slate-500">
               Whether you are booking an appointment or running a service
               business, the process should feel straightforward.
             </p>
@@ -1937,7 +1944,7 @@ export default function HomePage() {
       {/* Booking demo */}
       <section
         id="booking"
-        className="scroll-mt-24 bg-[#F8F6FC] px-4 py-16 sm:px-8 md:py-20 lg:py-28"
+        className="scroll-mt-24 bg-slate-50 px-4 py-16 sm:px-8 md:py-20 lg:py-28"
       >
         <div className="mx-auto max-w-6xl">
           <Reveal className="mb-10 flex flex-col justify-between gap-5 md:flex-row md:items-end">
@@ -1946,12 +1953,12 @@ export default function HomePage() {
               <h2 className={H2}>
                 Your next appointment is a few clicks away.
               </h2>
-              <p className="mt-4 text-sm leading-7 text-[#62597F] sm:text-base">
+              <p className="mt-4 text-sm leading-7 text-slate-500 sm:text-base">
                 Explore a sample provider booking page. Choose a service, date
                 and time, then walk through a demo deposit.
               </p>
             </div>
-            <span className="inline-flex w-fit items-center gap-2 rounded-full border border-[#E4DBFB] bg-white px-4 py-2 text-xs font-semibold text-[#62597F]">
+            <span className="inline-flex w-fit items-center gap-2 rounded-full border border-slate-200 bg-surface px-4 py-2 text-xs font-semibold text-slate-500">
               <span className="h-2 w-2 animate-pulse rounded-full bg-[#27ae70]" />{" "}
               Interactive sample
             </span>
@@ -1976,7 +1983,7 @@ export default function HomePage() {
             <h2 className={`${H2} leading-tight`}>
               Spend less time coordinating. More time doing what you do best.
             </h2>
-            <p className="mt-5 max-w-lg text-base leading-7 text-[#62597F]">
+            <p className="mt-5 max-w-lg text-base leading-7 text-slate-500">
               Bookit is being built to give service providers one clear place to
               present their services, manage availability and keep bookings
               organised.
@@ -2010,29 +2017,29 @@ export default function HomePage() {
             {/*
             <ComingSoon tone="dark" className="mt-9 w-full sm:w-auto" />
             */}
-            <p className="mt-3 text-xs text-[#787191]">
+            <p className="mt-3 text-xs text-slate-400">
               Questions? Text{" "}
               <a
                 href={PHONE_HREF}
-                className="font-semibold text-[#6D45D9] hover:underline"
+                className="font-semibold text-blue-600 hover:underline"
               >
                 {PHONE}
               </a>
             </p>
           </Reveal>
           <Reveal delay={150} className="relative">
-            <div className="rounded-[30px] bg-[#FDEAF6] p-4 sm:p-8">
+            <div className="rounded-[30px] bg-blush-50 p-4 sm:p-8">
               <div
-                className={`rounded-[22px] border border-[#E4DBFB] bg-white p-5 shadow-[0_18px_50px_rgba(30,18,72,.06)] sm:p-7 ${CARD_HOVER}`}
+                className={`rounded-[22px] border border-slate-200 bg-surface p-5 shadow-[0_18px_50px_rgba(30,18,72,.06)] sm:p-7 ${CARD_HOVER}`}
               >
-                <div className="flex items-center justify-between gap-3 border-b border-[#EFE9FD] pb-5">
+                <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-5">
                   <div>
-                    <p className="text-xs text-[#787191]">Provider workspace</p>
-                    <h3 className="mt-1 text-lg font-bold text-[#1E1248]">
+                    <p className="text-xs text-slate-400">Provider workspace</p>
+                    <h3 className="mt-1 text-lg font-bold text-slate-900">
                       Your week at a glance
                     </h3>
                   </div>
-                  <span className="rounded-full bg-[#EFE9FD] px-3 py-1.5 text-[11px] font-bold text-[#6D45D9]">
+                  <span className="rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-bold text-blue-600">
                     Preview
                   </span>
                 </div>
@@ -2043,10 +2050,10 @@ export default function HomePage() {
                   ].map(([label, value]) => (
                     <div
                       key={label}
-                      className="rounded-2xl bg-[#F8F6FC] p-4 transition duration-300 hover:-translate-y-0.5 hover:bg-[#EFE9FD]"
+                      className="rounded-2xl bg-slate-50 p-4 transition duration-300 hover:-translate-y-0.5 hover:bg-slate-100"
                     >
-                      <p className="text-xs text-[#787191]">{label}</p>
-                      <p className="mt-2 text-3xl font-semibold tracking-[-1px] text-[#1E1248]">
+                      <p className="text-xs text-slate-400">{label}</p>
+                      <p className="mt-2 text-3xl font-semibold tracking-[-1px] text-slate-900">
                         {value}
                       </p>
                     </div>
@@ -2054,10 +2061,10 @@ export default function HomePage() {
                 </div>
                 <div className="mt-6">
                   <div className="mb-3 flex items-center justify-between">
-                    <p className="text-sm font-bold text-[#1E1248]">
+                    <p className="text-sm font-bold text-slate-900">
                       Upcoming bookings
                     </p>
-                    <span className="text-xs text-[#6D45D9]">
+                    <span className="text-xs text-blue-600">
                       View schedule
                     </span>
                   </div>
@@ -2068,17 +2075,17 @@ export default function HomePage() {
                   ].map(([time, title, initials], i) => (
                     <div
                       key={time}
-                      className="group flex items-center gap-3 border-t border-[#EFE9FD] py-4 transition duration-200 hover:bg-[#F8F6FC]"
+                      className="group flex items-center gap-3 border-t border-slate-100 py-4 transition duration-200 hover:bg-slate-50"
                     >
-                      <span className="w-12 text-xs font-bold text-[#62597F]">
+                      <span className="w-12 text-xs font-bold text-slate-500">
                         {time}
                       </span>
                       <span
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition duration-300 group-hover:-rotate-12 group-hover:scale-110 ${i === 0 ? "bg-[#EFE9FD] text-[#6D45D9]" : i === 1 ? "bg-[#FDEAF6] text-[#1E1248]" : "bg-[#C9BBF5] text-[#1E1248]"}`}
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition duration-300 group-hover:-rotate-12 group-hover:scale-110 ${i === 0 ? "bg-slate-100 text-blue-600" : i === 1 ? "bg-blush-50 text-slate-900" : "bg-blue-300 text-slate-900"}`}
                       >
                         {initials}
                       </span>
-                      <span className="flex-1 text-xs font-semibold text-[#403563]">
+                      <span className="flex-1 text-xs font-semibold text-slate-700">
                         {title}
                       </span>
                       <span className="h-2 w-2 rounded-full bg-[#27ae70]" />
@@ -2087,9 +2094,9 @@ export default function HomePage() {
                 </div>
               </div>
             </div>
-            <div className="float absolute -bottom-6 left-3 rounded-2xl border border-[#E4DBFB] bg-white px-4 py-3 shadow-lg sm:-left-5">
-              <p className="text-[10px] text-[#787191]">A little less admin</p>
-              <p className="mt-0.5 text-sm font-bold text-[#1E1248]">
+            <div className="float absolute -bottom-6 left-3 rounded-2xl border border-slate-200 bg-surface px-4 py-3 shadow-lg sm:-left-5">
+              <p className="text-[10px] text-slate-400">A little less admin</p>
+              <p className="mt-0.5 text-sm font-bold text-slate-900">
                 A lot more clarity.
               </p>
             </div>
@@ -2104,14 +2111,14 @@ export default function HomePage() {
         <Reveal className="mx-auto max-w-2xl text-center">
           <p className={EYEBROW}>Testimonials</p>
           <h2 className={H2}>Made for people who work by appointment.</h2>
-          <p className="mt-5 text-base leading-7 text-[#62597F]">
+          <p className="mt-5 text-base leading-7 text-slate-500">
             From lessons to locs, one link keeps the day running.
           </p>
         </Reveal>
         <Reveal delay={120} className="mt-10 sm:mt-14">
           <Deck items={TESTIMONIALS} height="h-[30rem] sm:h-96" />
         </Reveal>
-        <p className="mt-3 text-center text-xs text-[#787191]">
+        <p className="mt-3 text-center text-xs text-slate-400">
           Sample stories, shown for preview.
         </p>
       </section>
@@ -2121,14 +2128,14 @@ export default function HomePage() {
         id="get-started"
         className="scroll-mt-24 px-5 pb-6 pt-6 sm:px-8 sm:pb-10"
       >
-        <Reveal className="mx-auto max-w-6xl overflow-hidden rounded-[30px] bg-gradient-to-br from-[#FDEAF6] via-[#F6D0EE] to-[#C9BBF5] px-6 py-14 text-center text-[#1E1248] sm:px-12 sm:py-20">
-          <p className="text-xs font-bold uppercase tracking-[.18em] text-[#5632B8]">
+        <Reveal className="mx-auto max-w-6xl overflow-hidden rounded-[30px] bg-gradient-to-br from-blush-50 via-blush-100 to-blue-300 px-6 py-14 text-center text-slate-900 sm:px-12 sm:py-20">
+          <p className="text-xs font-bold uppercase tracking-[.18em] text-blue-700">
             Make time for what matters
           </p>
           <h2 className="mx-auto mt-5 max-w-2xl text-balance text-3xl font-semibold leading-[1.1] tracking-[-.055em] sm:text-4xl lg:text-5xl">
             Less arranging. More getting things done.
           </h2>
-          <p className="mx-auto mt-5 max-w-xl text-sm leading-7 text-[#403563] sm:text-base">
+          <p className="mx-auto mt-5 max-w-xl text-sm leading-7 text-slate-700 sm:text-base">
             Bookit brings service providers and the people looking for them a
             little closer together.
           </p>
@@ -2153,7 +2160,7 @@ export default function HomePage() {
 
             <a
               href={PHONE_HREF}
-              className="group inline-flex items-center gap-2 text-sm font-semibold text-[#403563] transition hover:text-[#5632B8]"
+              className="group inline-flex items-center gap-2 text-sm font-semibold text-slate-700 transition hover:text-blue-700"
             >
               <Phone
                 size={15}
@@ -2166,27 +2173,27 @@ export default function HomePage() {
       </section>
 
       <Tide />
-      <footer className="bg-[#FDEAF6] px-5 pb-8 pt-4 sm:px-8">
+      <footer className="bg-blush-50 px-5 pb-8 pt-4 sm:px-8">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 text-center sm:flex-row sm:text-left">
           <Brand href="#" />
-          <p className="text-xs text-[#62597F]">
+          <p className="text-xs text-slate-500">
             © 2026 Bookit. Make time for what matters.
           </p>
-          <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs font-medium text-[#62597F]">
+          <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs font-medium text-slate-500">
             {/* TOGGLE COMING SOON <-> LIVE ROUTES: Comment/uncomment footer links below */}
-            <Link href="/book" className="transition hover:text-[#6D45D9]">
+            <Link href="/book" className="transition hover:text-blue-600">
               Book a service
             </Link>
             <Link
               href={account.href}
-              className="transition hover:text-[#6D45D9]"
+              className="transition hover:text-blue-600"
             >
               {account.label}
             </Link>
-            <Link href="/dashboard" className="transition hover:text-[#6D45D9]">
+            <Link href="/dashboard" className="transition hover:text-blue-600">
               Provider portal
             </Link>
-            <a href={PHONE_HREF} className="transition hover:text-[#6D45D9]">
+            <a href={PHONE_HREF} className="transition hover:text-blue-600">
               Contact: {PHONE}
             </a>
           </div>

@@ -56,6 +56,26 @@ export function endTime(start: string, durationMinutes: number) {
   return `${String(endHours).padStart(2, "0")}:${String(endMinutes).padStart(2, "0")}`;
 }
 
+export function formatDuration(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return (
+    [hours && `${hours} hr`, rest && `${rest} min`].filter(Boolean).join(" ") ||
+    "0 min"
+  );
+}
+
+export function formatDay(value: string) {
+  const [year, month, day] = value.split("-").map(Number);
+  if (!day) return value;
+  return new Date(year, month - 1, day).toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 export function formatWhen(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
@@ -95,15 +115,14 @@ export function bookingStatusClass(status: string) {
 export function paymentMethodLabel(type: string) {
   switch (type) {
     case "EFT":
-      return "Bank Transfer";
     case "DIRECT_DEPOSIT":
-      return "Direct Deposit";
+      return "Bank Transfer";
     case "EWALLET":
-      return "EWallet";
     case "EASYWALLET":
-      return "EasyWallet";
     case "MOBILE_WALLET":
       return "Mobile Wallet";
+    case "CASH":
+      return "Cash";
     default:
       return titleCase(type);
   }

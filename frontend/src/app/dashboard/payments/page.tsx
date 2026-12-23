@@ -3,14 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Ban,
-  Building2,
   Check,
   CreditCard,
   Pencil,
   Phone,
   Plus,
   RotateCcw,
-  Smartphone,
   Trash2,
   Wallet,
 } from "lucide-react";
@@ -28,39 +26,25 @@ import BrandLoader from "@/components/ui/brand-loader";
 import ConfirmDialog, { type ConfirmTone } from "@/components/ui/confirm-dialog";
 import CopyButton from "@/components/ui/copy-button";
 import Modal from "@/components/ui/modal";
+import MethodLogo, {
+  BankImage,
+  BANKS,
+  findBank,
+  findWallet,
+  WALLETS,
+} from "@/components/ui/bank-logo";
 import type {
   Booking,
   Payment,
   PaymentMethod,
   PaymentMethodType,
 } from "@/types/api";
+import { TextArea, TextInput } from "@/components/ui/text-input";
 
 const fieldClass =
-  "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
+  "w-full rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
 
-const METHOD_TYPES: {
-  value: PaymentMethodType;
-  label: string;
-  hint: string;
-}[] = [
-  { value: "EFT", label: "EFT Bank Transfer", hint: "Account & branch code" },
-  {
-    value: "DIRECT_DEPOSIT",
-    label: "Direct Deposit",
-    hint: "Cash/branch deposit",
-  },
-  { value: "EWALLET", label: "eWallet", hint: "Phone number transfer" },
-  {
-    value: "EASYWALLET",
-    label: "EasyWallet",
-    hint: "Phone number transfer",
-  },
-  {
-    value: "MOBILE_WALLET",
-    label: "Other Mobile Wallet",
-    hint: "BlueWallet, PayPulse, etc.",
-  },
-];
+const AUTO_NAMES = [...BANKS, ...WALLETS].map((item) => item.name);
 
 const PAYMENT_STATUS_TABS = [
   "ALL",
@@ -106,6 +90,7 @@ export default function PaymentsPage() {
   const [error, setError] = useState("");
   const [modalError, setModalError] = useState("");
   const [pending, setPending] = useState(false);
+  const [cashPending, setCashPending] = useState(false);
   const [confirmState, setConfirmState] = useState<ConfirmState>(null);
   const [confirmPending, setConfirmPending] = useState(false);
   const [refundById, setRefundById] = useState<Record<number, string>>({});
@@ -201,6 +186,61 @@ export default function PaymentsPage() {
     setModalOpen(true);
   }
 
+  const selectedBank = findBank(form.bank_name);
+  const walletSelected = isWalletMethod(form.method_type);
+  const selectedWallet = findWallet(form);
+  const cashMethod = methods?.find((item) => item.method_type === "CASH");
+  const acceptsCash = cashMethod?.is_active ?? false;
+
+  async function toggleCash() {
+    if (!token) return;
+    setCashPending(true);
+    setError("");
+    try {
+      if (cashMethod)
+        await api.setPaymentMethodActive(token, cashMethod.id, !acceptsCash);
+      else
+        await api.createPaymentMethod(token, {
+          method_type: "CASH",
+          display_name: "Cash",
+        });
+      await load();
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Could not change your cash setting.",
+      );
+    } finally {
+      setCashPending(false);
+    }
+  }
+
+  function pick(method_type: PaymentMethodType, name: string, bank: string) {
+    setForm((curr) => ({
+      ...curr,
+      method_type,
+      bank_name: bank,
+      display_name:
+        !curr.display_name || AUTO_NAMES.includes(curr.display_name)
+          ? name
+          : curr.display_name,
+    }));
+  }
+
+  function chooseWallet(wallet: (typeof WALLETS)[number]) {
+    pick(wallet.type, wallet.name, wallet.bank);
+  }
+
+  function chooseChannel(wallet: boolean) {
+    if (wallet === isWalletMethod(form.method_type)) return;
+    if (wallet)
+      chooseWallet(
+        WALLETS.find((item) => item.bank === selectedBank?.name) ?? WALLETS[0],
+      );
+    else pick("EFT", form.bank_name, form.bank_name);
+  }
+
   async function saveMethod(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!token) return;
@@ -211,9 +251,9 @@ export default function PaymentsPage() {
       display_name: form.display_name.trim(),
       bank_name: form.bank_name.trim() || null,
       account_holder: form.account_holder.trim() || null,
-      account_number: form.account_number.trim() || null,
+      account_number: walletSelected ? null : form.account_number.trim() || null,
       phone_number: form.phone_number.trim() || null,
-      branch_code: form.branch_code.trim() || null,
+      branch_code: walletSelected ? null : form.branch_code.trim() || null,
       instructions: form.instructions.trim() || null,
     };
     try {
@@ -350,7 +390,7 @@ export default function PaymentsPage() {
     return <BrandLoader inline />;
   }
 
-  const walletSelected = isWalletMethod(form.method_type);
+  const listedMethods = methods.filter((item) => item.method_type !== "CASH");
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -360,8 +400,7 @@ export default function PaymentsPage() {
             Payments &amp; Wallets
           </h1>
           <p className="mt-1 hidden text-sm text-slate-500 sm:block">
-            Configure bank EFT, Direct Deposit, eWallet, EasyWallet, and mobile
-            wallet details, and verify incoming payments for{" "}
+            Set up mobile wallets and bank transfers, and verify incoming payments for{" "}
             {provider.business_name}.
           </p>
         </div>
@@ -385,13 +424,13 @@ export default function PaymentsPage() {
 
       {/* Summary strip */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+        <div className="rounded-2xl border border-slate-200 bg-surface p-4 sm:p-5">
           <p className="text-xs font-medium text-slate-500">Active methods</p>
           <p className="mt-1 truncate text-lg font-bold sm:text-2xl text-slate-900">
             {stats.activeMethods}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+        <div className="rounded-2xl border border-slate-200 bg-surface p-4 sm:p-5">
           <p className="text-xs font-medium text-slate-500">
             Awaiting verification
           </p>
@@ -399,13 +438,13 @@ export default function PaymentsPage() {
             {stats.awaitingCount}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+        <div className="rounded-2xl border border-slate-200 bg-surface p-4 sm:p-5">
           <p className="text-xs font-medium text-slate-500">Money received</p>
           <p className="mt-1 truncate text-lg font-bold sm:text-2xl text-emerald-700">
             {money(stats.verifiedTotal, provider.currency)}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+        <div className="rounded-2xl border border-slate-200 bg-surface p-4 sm:p-5">
           <p className="text-xs font-medium text-slate-500">Recorded refunds</p>
           <p className="mt-1 truncate text-lg font-bold sm:text-2xl text-slate-900">
             {money(stats.refundedTotal, provider.currency)}
@@ -426,14 +465,40 @@ export default function PaymentsPage() {
           </div>
         </div>
 
-        {methods.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+        <div className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-surface p-4 shadow-sm sm:p-5">
+          <MethodLogo method={{ method_type: "CASH", display_name: "Cash" }} />
+          <div className="min-w-0 flex-1">
+            <h3 id="cash-label" className="font-semibold text-slate-900">
+              Accept cash at the appointment
+            </h3>
+            <p className="mt-0.5 text-xs leading-5 text-slate-500 sm:text-sm">
+              Customers can choose cash instead of sending a deposit. You then
+              decide whether to confirm the booking.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={acceptsCash}
+            aria-labelledby="cash-label"
+            disabled={cashPending}
+            onClick={() => void toggleCash()}
+            className={`flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition disabled:opacity-60 ${acceptsCash ? "bg-blue-600" : "bg-slate-300"}`}
+          >
+            <span
+              className={`h-6 w-6 rounded-full bg-[#fff] shadow transition-transform ${acceptsCash ? "translate-x-6" : ""}`}
+            />
+          </button>
+        </div>
+
+        {listedMethods.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-surface p-10 text-center">
             <Wallet size={28} className="mx-auto text-slate-300" />
             <p className="mt-3 text-sm font-semibold text-slate-700">
               No payment methods yet
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              Add an EFT bank account, eWallet, or EasyWallet number so
+              Add a bank account or mobile wallet number so
               customers know where to pay.
             </p>
             <button
@@ -447,12 +512,12 @@ export default function PaymentsPage() {
           </div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 min-[1800px]:grid-cols-4">
-            {methods.map((method) => {
+            {listedMethods.map((method) => {
               const wallet = isWalletMethod(method.method_type);
               return (
                 <div
                   key={method.id}
-                  className={`flex flex-col justify-between rounded-2xl border bg-white p-5 shadow-sm transition ${
+                  className={`flex flex-col justify-between rounded-2xl border bg-surface p-5 shadow-sm transition ${
                     method.is_active
                       ? "border-slate-200"
                       : "border-slate-200/70 bg-slate-50/70 opacity-80"
@@ -461,19 +526,7 @@ export default function PaymentsPage() {
                   <div>
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <div
-                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                            wallet
-                              ? "bg-blue-50 text-blue-600"
-                              : "bg-blue-50 text-blue-600"
-                          }`}
-                        >
-                          {wallet ? (
-                            <Smartphone size={19} />
-                          ) : (
-                            <Building2 size={19} />
-                          )}
-                        </div>
+                        <MethodLogo method={method} />
                         <div className="min-w-0">
                           <h3 className="truncate font-semibold text-slate-900">
                             {method.display_name}
@@ -592,7 +645,7 @@ export default function PaymentsPage() {
       </section>
 
       {/* Submitted payments */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-sm">
         <div className="flex flex-col justify-between gap-4 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:px-6 sm:py-5">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">
@@ -889,49 +942,101 @@ export default function PaymentsPage() {
             ? "Edit payment method"
             : "Add payment method"
         }
-        subtitle="Add a bank account (EFT / Direct Deposit) or phone wallet (eWallet, EasyWallet, Mobile Wallet)."
+        subtitle="Let customers send money to a phone number or a bank account."
         icon={CreditCard}
         size="lg"
       >
         <form onSubmit={saveMethod} className="space-y-5">
           <div>
-            <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
               Payment channel
-            </label>
-            <div className="grid grid-cols-1 gap-2.5 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
-              {METHOD_TYPES.map((item) => {
-                const selected = form.method_type === item.value;
-                return (
-                  <button
-                    key={item.value}
-                    type="button"
-                    onClick={() =>
-                      setForm((curr) => ({ ...curr, method_type: item.value }))
-                    }
-                    className={`rounded-xl border p-3 text-left transition ${
-                      selected
-                        ? "border-blue-600 bg-blue-50/70 ring-2 ring-blue-600/15"
-                        : "border-slate-200 bg-white hover:border-slate-300"
-                    }`}
-                  >
-                    <p className="text-xs font-bold text-slate-900">
-                      {item.label}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-slate-500">
-                      {item.hint}
-                    </p>
-                  </button>
-                );
-              })}
+            </p>
+            <div className="grid grid-cols-1 gap-2.5 min-[380px]:grid-cols-2">
+              {[
+                {
+                  wallet: true,
+                  label: "Mobile wallet",
+                  hint: "Customers send to a phone number",
+                },
+                {
+                  wallet: false,
+                  label: "Bank transfer",
+                  hint: "Customers pay into a bank account",
+                },
+              ].map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  aria-pressed={walletSelected === item.wallet}
+                  onClick={() => chooseChannel(item.wallet)}
+                  className={`rounded-xl border p-3 text-left transition ${
+                    walletSelected === item.wallet
+                      ? "border-blue-600 bg-blue-50/70 ring-2 ring-blue-600/15"
+                      : "border-slate-200 bg-surface hover:border-slate-300"
+                  }`}
+                >
+                  <p className="text-sm font-bold text-slate-900">
+                    {item.label}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500">{item.hint}</p>
+                </button>
+              ))}
             </div>
           </div>
+
+          <fieldset>
+            <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              {walletSelected ? "Wallet" : "Bank"}
+            </legend>
+            <div className="grid grid-cols-1 gap-2.5 min-[380px]:grid-cols-2 sm:grid-cols-4">
+              {(walletSelected
+                ? WALLETS.map((wallet) => ({
+                    name: wallet.name,
+                    hint: wallet.bank,
+                    bank: findBank(wallet.bank),
+                    active: selectedWallet === wallet,
+                    choose: () => chooseWallet(wallet),
+                  }))
+                : BANKS.map((bank) => ({
+                    name: bank.name,
+                    hint: "",
+                    bank,
+                    active: selectedBank === bank,
+                    choose: () => pick("EFT", bank.name, bank.name),
+                  }))
+              ).map((item) => (
+                <button
+                  key={item.name}
+                  type="button"
+                  aria-pressed={item.active}
+                  onClick={item.choose}
+                  className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left text-xs font-bold text-slate-900 transition ${
+                    item.active
+                      ? "border-blue-600 bg-blue-50/70 ring-2 ring-blue-600/15"
+                      : "border-slate-200 bg-surface hover:border-slate-300"
+                  }`}
+                >
+                  {item.bank && <BankImage bank={item.bank} />}
+                  <span className="min-w-0">
+                    {item.name}
+                    {item.hint && (
+                      <span className="block font-medium text-slate-500">
+                        {item.hint}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Display name *
               </label>
-              <input
+              <TextInput
+                kind="text"
                 required
                 minLength={2}
                 value={form.display_name}
@@ -939,7 +1044,7 @@ export default function PaymentsPage() {
                   setForm({ ...form, display_name: e.target.value })
                 }
                 placeholder={
-                  walletSelected ? "e.g. FNB eWallet / EasyWallet" : "e.g. FNB Business Cheque"
+                  walletSelected ? "e.g. My eWallet" : "e.g. FNB Business Cheque"
                 }
                 className={fieldClass}
               />
@@ -950,7 +1055,8 @@ export default function PaymentsPage() {
                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
                   Phone number *
                 </label>
-                <input
+                <TextInput
+                  kind="phone"
                   required
                   value={form.phone_number}
                   onChange={(e) =>
@@ -963,9 +1069,10 @@ export default function PaymentsPage() {
             ) : (
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                  Bank name
+                  Bank name (if yours isn&apos;t shown above)
                 </label>
-                <input
+                <TextInput
+                  kind="text"
                   value={form.bank_name}
                   onChange={(e) =>
                     setForm({ ...form, bank_name: e.target.value })
@@ -980,7 +1087,8 @@ export default function PaymentsPage() {
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 {walletSelected ? "Recipient name" : "Account holder"}
               </label>
-              <input
+              <TextInput
+                kind="text"
                 value={form.account_holder}
                 onChange={(e) =>
                   setForm({ ...form, account_holder: e.target.value })
@@ -990,26 +1098,14 @@ export default function PaymentsPage() {
               />
             </div>
 
-            {walletSelected ? (
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                  Wallet provider / Bank (optional)
-                </label>
-                <input
-                  value={form.bank_name}
-                  onChange={(e) =>
-                    setForm({ ...form, bank_name: e.target.value })
-                  }
-                  placeholder="e.g. FNB / Bank Windhoek"
-                  className={fieldClass}
-                />
-              </div>
-            ) : (
+            {!walletSelected && (
+              <>
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
                   Account number
                 </label>
-                <input
+                <TextInput
+                  kind="text"
                   value={form.account_number}
                   onChange={(e) =>
                     setForm({ ...form, account_number: e.target.value })
@@ -1017,15 +1113,12 @@ export default function PaymentsPage() {
                   className={fieldClass}
                 />
               </div>
-            )}
-
-            {!walletSelected && (
-              <>
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
                     Branch code
                   </label>
-                  <input
+                  <TextInput
+                    kind="text"
                     value={form.branch_code}
                     onChange={(e) =>
                       setForm({ ...form, branch_code: e.target.value })
@@ -1037,7 +1130,8 @@ export default function PaymentsPage() {
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
                     Phone number (optional)
                   </label>
-                  <input
+                  <TextInput
+                    kind="phone"
                     value={form.phone_number}
                     onChange={(e) =>
                       setForm({ ...form, phone_number: e.target.value })
@@ -1053,14 +1147,14 @@ export default function PaymentsPage() {
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Customer instructions
               </label>
-              <textarea
+              <TextArea
                 rows={2}
                 value={form.instructions}
                 onChange={(e) =>
                   setForm({ ...form, instructions: e.target.value })
                 }
                 placeholder="e.g. Use your booking reference BK-... as the payment reference and WhatsApp/enter your PIN confirmation."
-                className="w-full resize-none rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+                className="w-full resize-none rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
               />
             </div>
           </div>
@@ -1071,7 +1165,7 @@ export default function PaymentsPage() {
             </p>
           )}
 
-          <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={() => setModalOpen(false)}
