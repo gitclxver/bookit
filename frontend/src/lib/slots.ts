@@ -204,6 +204,30 @@ export function getDaySchedule(
   };
 }
 
+export function weeklyDates(
+  availability: PublicAvailability | null,
+  firstDate: string,
+  time: string,
+  durationMinutes: number,
+  count: number,
+  options?: { rules?: PublicBookingRules; timezone?: string },
+): string[] {
+  const dates = [firstDate];
+  if (!availability || !firstDate || !time) return dates;
+  const [y, m, d] = firstDate.split("-").map(Number);
+  const now = new Date();
+  const last = toIsoDate(
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() + 59),
+  );
+  for (let week = 1; dates.length < count; week++) {
+    const date = toIsoDate(new Date(y, m - 1, d + week * 7));
+    if (date > last) break;
+    const open = getDaySchedule(availability, date, durationMinutes, 1, options);
+    if (open.slots.includes(time.slice(0, 5))) dates.push(date);
+  }
+  return dates;
+}
+
 export function findFirstOpenDate(
   availability: PublicAvailability | null,
   fromDateStr: string,

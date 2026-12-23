@@ -3,7 +3,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from zoneinfo import ZoneInfo
 import secrets, string
 from fastapi import HTTPException
-from sqlalchemy import select, or_
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.models.entities import (
     Provider,
@@ -20,7 +20,7 @@ BLOCKING_STATUSES = {"PENDING_PAYMENT", "PENDING_CONFIRMATION", "CONFIRMED"}
 
 def make_booking_reference() -> str:
     alphabet = string.ascii_uppercase + string.digits
-    return "BK-" + "".join(secrets.choice(alphabet) for _ in range(6))
+    return "BK-" + "".join(secrets.choice(alphabet) for _ in range(10))
 
 
 def calculate_total(service: Service, duration_minutes: int) -> Decimal:
@@ -30,6 +30,21 @@ def calculate_total(service: Service, duration_minutes: int) -> Decimal:
         else service.price
     )
     return amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+def best_discount(service: Service, people: int, sessions: int):
+    earned = [d for d in service.discounts if (people if d.kind == "GROUP" else sessions) >= d.min_quantity]
+    return max(earned, key=lambda d: d.percent, default=None)
+
+
+def _check_quantity(service: Service, kind: str, quantity: int, noun: str) -> None:
+    limit = max((d.max_quantity for d in service.discounts if d.kind == kind), default=1)
+    if quantity > limit:
+        raise HTTPException(
+            400,
+            f"You can book up to {limit} {noun} at once for this service." if limit > 1
+            else f"This service cannot be booked for several {noun} at once.",
+        )
+
 
 def _expire_old_pending(bookings):
     now = datetime.now(timezone.utc)
@@ -42,7 +57,7 @@ def _expire_old_pending(bookings):
                 booking.status = "CANCELLED"
 
 
-def _resolve_rule_for_service(db: Session, provider: Provider, service: Service) -> BookingRule:
+def resolve_rule_for_service(db: Session, provider: Provider, service: Service) -> BookingRule:
     """Return the BookingRule that applies to `service` for `provider`.
 
     Preference order:
@@ -69,6 +84,10 @@ def _resolve_rule_for_service(db: Session, provider: Provider, service: Service)
     db.add(rule)
     db.flush()
     return rule
+
+
+def lock_schedule(db: Session, provider_id: int | None) -> None:
+    db.scalar(select(Provider.id).where(Provider.id == provider_id).with_for_update())
 
 
 def check_slot(
@@ -154,8 +173,9 @@ def create_booking(
     payload,
     idempotency_key: str | None = None,
     customer_override: Customer | None = None,
+    any_duration: bool = False,
 ):
-    db.scalar(select(Provider).where(Provider.id == provider.id).with_for_update())
+    lock_schedule(db, provider.id)
 
     if idempotency_key:
         previous = db.scalar(
@@ -177,34 +197,39 @@ def create_booking(
     if not service:
         raise HTTPException(404, "Service not found or unavailable.")
 
-    duration = payload.duration_minutes or service.duration_minutes
+    duration = service.duration_minutes
+    if payload.duration_minutes and (any_duration or service.pricing_type == "HOURLY"):
+        duration = payload.duration_minutes
+        if not any_duration and duration < min(15, service.duration_minutes):
+            raise HTTPException(400, "Please book at least 15 minutes.")
 
     # Resolve the effective rule for THIS service (per-service override or
     # provider default) and pass it to check_slot so notice/advance limits
     # respect per-service configuration.
-    rules = _resolve_rule_for_service(db, provider, service)
+    rules = resolve_rule_for_service(db, provider, service)
 
-    check_slot(
-        db,
-        provider,
-        payload.appointment_date,
-        payload.start_time,
-        duration,
-        rule=rules,
-    )
+    dates = [payload.appointment_date, *sorted(payload.extra_dates)]
+    if len(set(dates)) != len(dates) or dates != sorted(dates):
+        raise HTTPException(400, "Each session needs its own date, after the first one.")
+    _check_quantity(service, "GROUP", payload.people, "people")
+    _check_quantity(service, "SESSIONS", len(dates), "sessions")
+    for day in dates:
+        try:
+            check_slot(db, provider, day, payload.start_time, duration, rule=rules)
+        except HTTPException as error:
+            if len(dates) == 1:
+                raise
+            raise HTTPException(error.status_code, f"{day.isoformat()}: {error.detail}")
 
-    identity_conditions = []
-    if payload.email:
-        identity_conditions.append(Customer.email == payload.email)
-    if payload.phone:
-        identity_conditions.append(Customer.phone == payload.phone)
-    guest_match = (
-        select(Customer).where(Customer.password_hash.is_(None), or_(*identity_conditions))
-        if identity_conditions
-        else None
-    )
+    guest_match = select(Customer).where(
+        Customer.password_hash.is_(None),
+        func.lower(Customer.first_name) == payload.first_name.lower(),
+        func.lower(Customer.last_name) == payload.last_name.lower(),
+        func.lower(Customer.email) == payload.email.lower() if payload.email else Customer.email.is_(None),
+        Customer.phone == payload.phone if payload.phone else Customer.phone.is_(None),
+    ).limit(1)
     customer = customer_override or (
-        db.scalar(guest_match) if guest_match is not None else None
+        db.scalar(guest_match) if payload.email or payload.phone else None
     )
     if customer is None:
         customer = Customer(
@@ -215,14 +240,14 @@ def create_booking(
         )
         db.add(customer)
         db.flush()
-    elif customer_override is None:
-        customer.first_name, customer.last_name = payload.first_name, payload.last_name
-        if payload.email:
-            customer.email = payload.email
-        if payload.phone:
-            customer.phone = payload.phone
 
-    total = calculate_total(service, duration)
+    full_price = calculate_total(service, duration) * payload.people * len(dates)
+    discount = best_discount(service, payload.people, len(dates))
+    discount_amount = (
+        (full_price * discount.percent / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if discount else Decimal("0.00")
+    )
+    total = full_price - discount_amount
 
     # Deposit: use the effective rule (percent OR fixed) via the helper.
     # resolved_deposit() handles both modes and clamps FIXED to total.
@@ -251,8 +276,23 @@ def create_booking(
         ),
         notes=payload.notes,
         idempotency_key=idempotency_key,
+        contact_email=payload.email if customer_override is None else None,
+        people=payload.people,
+        discount_name=discount.name if discount else None,
+        discount_amount=discount_amount,
+        session_count=len(dates),
     )
     db.add(booking)
+    db.flush()
+    for number, day in enumerate(dates[1:], start=2):
+        booking.sessions.append(Booking(
+            reference=make_booking_reference(), provider_id=provider.id, customer_id=customer.id,
+            service_id=service.id, service_name=service.name, date=day, start_time=payload.start_time,
+            duration_minutes=duration, currency=provider.currency, total_price=Decimal("0"),
+            deposit_required=Decimal("0"), status=booking.status, payment_status="UNPAID",
+            expires_at=booking.expires_at, notes=payload.notes, people=payload.people,
+            session_number=number, session_count=len(dates),
+        ))
     db.flush()
 
     audit(
@@ -261,7 +301,7 @@ def create_booking(
     )
     notify(
         db, "provider", provider.id, "New booking request",
-        f"{booking.reference} — {service.name}", "BOOKING",
+        f"{booking.reference} — {booking.email_title}", "BOOKING",
     )
 
     db.commit()

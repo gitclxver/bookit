@@ -163,7 +163,7 @@ export default function PaymentSubmitCard({
                 <div
                   className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
                     wallet
-                      ? "bg-violet-50 text-violet-600"
+                      ? "bg-blue-50 text-blue-600"
                       : "bg-blue-50 text-blue-600"
                   }`}
                 >
@@ -192,7 +192,7 @@ export default function PaymentSubmitCard({
                     onClick={(e) => e.stopPropagation()}
                   >
                     <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
-                      <Phone size={12} className="text-violet-600" />
+                      <Phone size={12} className="text-blue-600" />
                       {method.phone_number}
                     </span>
                     <CopyButton value={method.phone_number} />
@@ -263,7 +263,7 @@ export default function PaymentSubmitCard({
           <button
             type="submit"
             disabled={pending}
-            className="w-full rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
+            className="w-full rounded-full bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
           >
             {pending ? "Confirming..." : "Confirm payment sent"}
           </button>

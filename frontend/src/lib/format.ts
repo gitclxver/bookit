@@ -1,3 +1,4 @@
+import type { BookingExtras } from "@/types/api";
 const CURRENCY_SYMBOLS: Record<string, string> = {
   NAD: "N$",
   ZAR: "R",
@@ -66,8 +67,7 @@ export function formatWhen(value: string) {
   });
 }
 
-export function todayInputValue() {
-  const date = new Date();
+export function todayInputValue(date = new Date()) {
   return [
     date.getFullYear(),
     String(date.getMonth() + 1).padStart(2, "0"),
@@ -131,4 +131,12 @@ export function paymentStatusClass(status: string) {
     default:
       return "bg-slate-100 text-slate-600";
   }
+}
+
+export function bookingExtras(booking: BookingExtras) {
+  const parts = [];
+  if ((booking.session_count ?? 1) > 1)
+    parts.push(`Session ${booking.session_number} of ${booking.session_count}`);
+  if ((booking.people ?? 1) > 1) parts.push(`${booking.people} people`);
+  return parts.join(", ");
 }

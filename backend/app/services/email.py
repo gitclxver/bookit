@@ -1,8 +1,3 @@
-"""EmailJS REST API (2 conditional templates) + optional SMTP delivery + ICS builder.
-
-All deliveries run in FastAPI BackgroundTasks with a thread-safe 1 req/sec
-throttle so EmailJS rate limits are respected and API requests never block.
-"""
 from datetime import datetime, timedelta
 from email.message import EmailMessage
 import logging
@@ -13,6 +8,7 @@ import time
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 import httpx
+from app.security import IS_PRODUCTION
 
 logger = logging.getLogger(__name__)
 
@@ -27,11 +23,12 @@ def _ics_escape(value: str) -> str:
         value.replace("\\", "\\\\")
         .replace(";", "\\;")
         .replace(",", "\\,")
+        .replace("\r", "")
         .replace("\n", "\\n")
     )
 
 
-def build_ics_content(booking, provider) -> str:
+def _ics_event(booking, provider) -> list[str]:
     tz = ZoneInfo(provider.timezone)
     start = datetime.combine(booking.date, booking.start_time).replace(tzinfo=tz)
     end = start + timedelta(minutes=booking.duration_minutes)
@@ -42,20 +39,28 @@ def build_ics_content(booking, provider) -> str:
     description = _ics_escape(
         f"Booking reference: {booking.reference}\nStatus: {booking.status}"
     )
+    return [
+        "BEGIN:VEVENT",
+        f"UID:{booking.reference}@bookit",
+        f"DTSTAMP:{now_utc}",
+        f"DTSTART:{start_utc}",
+        f"DTEND:{end_utc}",
+        f"SUMMARY:{summary}",
+        f"DESCRIPTION:{description}",
+        "END:VEVENT",
+    ]
+
+
+def build_ics_content(booking, provider) -> str:
+    later = [s for s in booking.sessions if s.status not in {"CANCELLED", "REJECTED"}]
+    events = [line for item in [booking, *later] for line in _ics_event(item, provider)]
     return "\r\n".join(
         [
             "BEGIN:VCALENDAR",
             "VERSION:2.0",
             "PRODID:-//BookIt//Booking Calendar//EN",
             "CALSCALE:GREGORIAN",
-            "BEGIN:VEVENT",
-            f"UID:{booking.reference}@bookit",
-            f"DTSTAMP:{now_utc}",
-            f"DTSTART:{start_utc}",
-            f"DTEND:{end_utc}",
-            f"SUMMARY:{summary}",
-            f"DESCRIPTION:{description}",
-            "END:VEVENT",
+            *events,
             "END:VCALENDAR",
             "",
         ]
@@ -99,7 +104,22 @@ def _support_email() -> str:
     return os.getenv("SUPPORT_EMAIL", "")
 
 
+def is_test_address(email: str) -> bool:
+    domain = email.rsplit("@", 1)[-1].strip().lower()
+    return any(
+        domain == name or domain.endswith(f".{name}")
+        for name in ("example.com", "example.org", "example.net", "example", "test")
+    )
+
+
+def skips_verification(email: str) -> bool:
+    enabled = os.getenv("AUTO_VERIFY_TEST_EMAILS", "").strip().lower() == "true"
+    return enabled and not IS_PRODUCTION and is_test_address(email)
+
+
 def send_email(to_address: str, subject: str, body: str) -> bool:
+    if is_test_address(to_address):
+        return True
     host = os.getenv("SMTP_HOST")
     username = os.getenv("SMTP_USERNAME")
     password = os.getenv("SMTP_PASSWORD")
@@ -125,6 +145,9 @@ def send_email(to_address: str, subject: str, body: str) -> bool:
 
 def send_emailjs_template(template_id: str | None, template_params: dict) -> bool:
     global _last_emailjs_send
+    if is_test_address(str(template_params.get("to_email") or "")):
+        logger.info("Skipped an email to a test address.")
+        return True
     service_id = os.getenv("EMAILJS_SERVICE_ID")
     public_key = os.getenv("EMAILJS_PUBLIC_KEY")
     private_key = os.getenv("EMAILJS_PRIVATE_KEY")
@@ -204,13 +227,73 @@ def send_verification_email(
             },
         )
         if not sent:
-            send_email(
+            sent = send_email(
                 to_email,
                 f"Confirm your {app_name} email address",
                 f"Hi {recipient_name},\n\nConfirm your {role} email address by visiting:\n{verify_url}\n\nThis link expires in 7 days.\n",
             )
+        if not sent:
+            logger.error("Verification email was not delivered; check the EMAILJS_* or SMTP_* settings.")
     except Exception:
         logger.exception("Failed sending verification email to %s", to_email)
+
+
+def send_booking_email_confirmation(
+    *,
+    to_email: str,
+    recipient_name: str,
+    provider_name: str,
+    booking_reference: str,
+    service_name: str,
+    booking_date: str,
+    start_time: str,
+    token: str,
+) -> None:
+    try:
+        app_url = _app_url()
+        app_name = _app_name()
+        booking_url = f"{app_url}/book/checkout/{quote(booking_reference)}"
+        verify_url = f"{booking_url}?confirm={quote(token)}"
+        subject = f"Confirm your email for booking {booking_reference}"
+        message = (
+            f"Your {service_name} booking with {provider_name} is reserved for "
+            f"{booking_date} at {start_time}. Confirm this email address to get updates "
+            "about it. This link expires in 7 days."
+        )
+        sent = send_emailjs_template(
+            _account_template_id(),
+            {
+                "app_name": app_name,
+                "app_url": app_url,
+                "support_email": _support_email(),
+                "to_email": to_email,
+                "to_name": recipient_name,
+                "user_name": recipient_name,
+                "account_role": "Guest",
+                "is_provider": False,
+                "is_customer": True,
+                "is_verification": True,
+                "is_welcome": False,
+                "is_password_reset": False,
+                "action_url": verify_url,
+                "verify_url": verify_url,
+                "reset_url": "",
+                "dashboard_url": booking_url,
+                "subject": subject,
+                "headline": "Confirm your email for this booking",
+                "message": message,
+                "cta_label": "Confirm email",
+                "expiry_text": "7 days",
+            },
+        )
+        if not sent:
+            sent = send_email(
+                to_email, subject, f"Hi {recipient_name},\n\n{message}\n\n{verify_url}\n"
+            )
+        if not sent:
+            logger.error("Booking confirmation link was not delivered; check the EMAILJS_* or SMTP_* settings.")
+    except Exception:
+        logger.exception("Failed sending the email confirmation for %s", booking_reference)
 
 
 def send_welcome_email(
@@ -452,6 +535,7 @@ def send_booking_status_email(
     booking_status: str = "",
     payment_status: str = "",
     is_payment_update: bool = False,
+    to_provider: bool = False,
 ) -> None:
     if not to_email:
         return
@@ -465,7 +549,13 @@ def send_booking_status_email(
         ics_download_url = (
             f"{api_origin}/api/v1/public/bookings/{quote(booking_reference)}/calendar.ics"
         )
+        if to_provider:
+            checkout_url = track_url = dashboard_url
         upper_headline = status_headline.upper()
+        is_rescheduled = "RESCHEDULE" in upper_headline
+        is_confirmed = (
+            booking_status == "CONFIRMED" and not is_rescheduled and not to_provider
+        )
         sent = send_emailjs_template(
             _booking_template_id(),
             {
@@ -494,9 +584,9 @@ def send_booking_status_email(
                 "is_customer_booking": False,
                 "is_provider_booking": False,
                 "is_status_update": True,
-                "is_confirmed": "CONFIRM" in upper_headline or booking_status == "CONFIRMED",
+                "is_confirmed": is_confirmed,
                 "is_cancelled": "CANCEL" in upper_headline or booking_status == "CANCELLED",
-                "is_rescheduled": "RESCHEDULE" in upper_headline,
+                "is_rescheduled": is_rescheduled,
                 "is_payment_update": is_payment_update,
             },
         )

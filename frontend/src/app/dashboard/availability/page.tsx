@@ -1,19 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import {
-  AlertCircle,
-  CalendarDays,
-  Check,
-  Clock,
-  Coffee,
-  Info,
-  Save,
-} from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertCircle, Coffee, Copy, Trash2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { clock, todayInputValue } from "@/lib/format";
 import { useAuth } from "@/components/dashboard/auth-provider";
-import ConfirmDialog from "@/components/ui/confirm-dialog";
+import BrandLoader from "@/components/ui/brand-loader";
 import type { AvailabilityWindow, PublicException } from "@/types/api";
 
 type DayKey =
@@ -158,11 +150,31 @@ function daysToWindows(days: DayAvailability[]) {
   });
 }
 
+const CLOCK_FIELD =
+  "min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 sm:w-28 sm:flex-none";
+
+const longDate = (value: string) =>
+  new Date(`${value}T12:00:00`).toLocaleDateString("en", {
+    weekday: "short",
+    day: "numeric",
+    month: "long",
+  });
+
+const nextDate = (days: number) => {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return todayInputValue(date);
+};
+
+function hoursLabel(hours: number) {
+  return `${Number(hours.toFixed(2))} hour${hours === 1 ? "" : "s"}`;
+}
+
 export default function AvailabilityPage() {
   const { token, provider } = useAuth();
   const [days, setDays] = useState<DayAvailability[] | null>(null);
-  const [dirty, setDirty] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [savedDays, setSavedDays] = useState<DayAvailability[]>([]);
+  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [exceptions, setExceptions] = useState<PublicException[]>([]);
@@ -171,17 +183,6 @@ export default function AvailabilityPage() {
   const [exceptionStart, setExceptionStart] = useState("09:00");
   const [exceptionEnd, setExceptionEnd] = useState("13:00");
   const [exceptionNote, setExceptionNote] = useState("");
-  const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
-  const [confirmExceptionOpen, setConfirmExceptionOpen] = useState(false);
-
-  async function loadExceptions(username: string) {
-    const result = await api.publicAvailability(
-      username,
-      todayInputValue(),
-      60,
-    );
-    setExceptions(result.exceptions);
-  }
 
   useEffect(() => {
     if (!token || !provider) return;
@@ -192,8 +193,9 @@ export default function AvailabilityPage() {
     ])
       .then(([windows, publicSchedule]) => {
         if (!active) return;
-        setDays(windows.length === 0 ? emptyDays() : windowsToDays(windows));
-        setDirty(false);
+        const next = windows.length === 0 ? emptyDays() : windowsToDays(windows);
+        setDays(next);
+        setSavedDays(next);
         setExceptions(publicSchedule.exceptions);
       })
       .catch((caught) => {
@@ -204,76 +206,81 @@ export default function AvailabilityPage() {
             : "Could not load availability.",
         );
         setDays(emptyDays());
+        setSavedDays(emptyDays());
       });
     return () => {
       active = false;
     };
   }, [token, provider]);
 
-  const schedule = days ?? [];
-  const totalWorkingHours = schedule.reduce(
-    (total, day) => total + getWorkingHours(day),
-    0,
-  );
-  const availableDays = schedule.filter((day) => day.isAvailable).length;
-  const scheduleErrors = schedule.filter(
-    (day) => getDayError(day) !== null,
-  ).length;
-  const isValid = scheduleErrors === 0;
+  if (!provider || days === null) {
+    return <BrandLoader inline />;
+  }
 
-  const summary = useMemo(
-    () => ({ totalWorkingHours, availableDays, isValid, scheduleErrors }),
-    [totalWorkingHours, availableDays, isValid, scheduleErrors],
-  );
+  const openDays = days.filter((day) => day.isAvailable);
+  const isValid = days.every((day) => getDayError(day) === null);
+  const dirty = JSON.stringify(days) !== JSON.stringify(savedDays);
+  const totalHours = days.reduce((sum, day) => sum + getWorkingHours(day), 0);
+  const upcoming = [...exceptions].sort((a, b) => a.date.localeCompare(b.date));
 
   function updateDay(dayKey: DayKey, updates: Partial<DayAvailability>) {
+    setMessage("");
     setDays((current) =>
       (current ?? []).map((day) =>
         day.day === dayKey ? { ...day, ...updates } : day,
       ),
     );
-    setDirty(true);
-    setSaved(false);
   }
 
-  async function executeSave() {
-    if (!token || !days || !isValid) return;
+  function copyToOpenDays(source: DayAvailability) {
+    setMessage("");
+    setDays((current) =>
+      (current ?? []).map((day) =>
+        day.isAvailable ? { ...source, day: day.day } : day,
+      ),
+    );
+  }
+
+  function openWeekdays() {
+    setMessage("");
+    setDays(
+      emptyDays().map((day, index) => ({ ...day, isAvailable: index < 5 })),
+    );
+  }
+
+  async function run(work: () => Promise<string>, failure: string) {
     setPending(true);
     setError("");
+    setMessage("");
     try {
-      const savedWindows = await api.replaceAvailability(
-        token,
-        daysToWindows(days),
-      );
-      setDays(
-        savedWindows.length === 0 ? emptyDays() : windowsToDays(savedWindows),
-      );
-      setDirty(false);
-      setSaved(true);
-      setConfirmSaveOpen(false);
+      setMessage(await work());
     } catch (caught) {
-      setError(
-        caught instanceof ApiError
-          ? caught.message
-          : "Could not save availability.",
-      );
-      setConfirmSaveOpen(false);
+      setError(caught instanceof ApiError ? caught.message : failure);
     } finally {
       setPending(false);
     }
   }
 
-  function handleExceptionSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!token || !provider) return;
-    setConfirmExceptionOpen(true);
+  function saveHours() {
+    if (!token || !days || !isValid) return;
+    void run(async () => {
+      const windows = await api.replaceAvailability(token, daysToWindows(days));
+      const next = windows.length === 0 ? emptyDays() : windowsToDays(windows);
+      setDays(next);
+      setSavedDays(next);
+      return "Your hours are saved.";
+    }, "Could not save your hours.");
   }
 
-  async function executeException() {
+  async function reloadExceptions(username: string) {
+    const result = await api.publicAvailability(username, todayInputValue(), 60);
+    setExceptions(result.exceptions);
+  }
+
+  function addException(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     if (!token || !provider) return;
-    setPending(true);
-    setError("");
-    try {
+    void run(async () => {
       await api.addException(token, {
         exception_date: exceptionDate,
         is_closed: closed,
@@ -281,390 +288,332 @@ export default function AvailabilityPage() {
         end_time: closed ? null : exceptionEnd,
         note: exceptionNote.trim() || null,
       });
-      await loadExceptions(provider.username);
+      await reloadExceptions(provider.username);
       setExceptionNote("");
-      setConfirmExceptionOpen(false);
-    } catch (caught) {
-      setError(
-        caught instanceof ApiError
-          ? caught.message
-          : "Could not add the exception.",
-      );
-      setConfirmExceptionOpen(false);
-    } finally {
-      setPending(false);
-    }
+      return `${longDate(exceptionDate)} is saved.`;
+    }, "Could not save that date.");
   }
 
-  if (!provider || days === null) {
-    return <p className="text-sm text-slate-500">Loading availability...</p>;
+  function removeException(date: string) {
+    if (!token || !provider) return;
+    void run(async () => {
+      await api.removeException(token, date);
+      await reloadExceptions(provider.username);
+      return `${longDate(date)} is back to your normal hours.`;
+    }, "Could not remove that date.");
   }
 
-  return (
-    <div className="w-full space-y-7">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <p className="text-sm font-medium text-blue-600">Scheduling</p>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
-            Availability
-          </h1>
-          <p className="mt-2 text-sm text-slate-500">
-            Configure when {provider.business_name} accepts appointments.
-          </p>
-        </div>
-        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-          {saved && !dirty && (
-            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-600">
-              <Check size={16} />
-              Saved
-            </span>
-          )}
-          {dirty && (
-            <span className="text-xs font-medium text-amber-600">
-              Unsaved changes
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => setConfirmSaveOpen(true)}
-            disabled={!isValid || !dirty || pending}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 sm:w-auto"
-          >
-            <Save size={16} />
-            Update schedule
-          </button>
-        </div>
-      </div>
-
-      {error && (
-        <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </p>
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-medium text-slate-500">Available days</p>
-            <CalendarDays size={18} className="text-slate-400" />
-          </div>
-          <p className="mt-3 text-2xl font-bold text-slate-900">
-            {summary.availableDays}
-            <span className="ml-1.5 text-sm font-normal text-slate-400">
-              / 7 days
-            </span>
-          </p>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-medium text-slate-500">
-              Weekly working hours
-            </p>
-            <Clock size={18} className="text-slate-400" />
-          </div>
-          <p className="mt-3 text-2xl font-bold text-slate-900">
-            {summary.totalWorkingHours.toFixed(1)}
-            <span className="ml-1.5 text-sm font-normal text-slate-400">
-              hours
-            </span>
-          </p>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:col-span-2 xl:col-span-1">
-          <p className="text-sm font-medium text-slate-500">Schedule status</p>
-          <p
-            className={`mt-3 text-xl font-bold ${summary.isValid ? "text-emerald-700" : "text-amber-600"}`}
-          >
-            {summary.isValid
-              ? "Valid schedule"
-              : `${summary.scheduleErrors} issue(s) to fix`}
-          </p>
-        </div>
-      </div>
-
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 px-5 py-5 sm:px-6">
-          <h2 className="text-base font-semibold text-slate-900">
-            Weekly working hours
-          </h2>
-          <p className="mt-0.5 text-sm text-slate-500">
-            A break is stored as two open windows around the closed period.
-          </p>
-        </div>
-        <div className="divide-y divide-slate-100">
-          {schedule.map((day) => {
-            const label =
-              DAYS.find((item) => item.key === day.day)?.label ?? day.day;
-            const dayError = getDayError(day);
-            return (
-              <div
-                key={day.day}
-                className={`px-5 py-5 sm:px-6 ${day.isAvailable ? "bg-white" : "bg-slate-50/50"}`}
-              >
-                <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-10">
-                  <div className="flex w-full items-center justify-between lg:w-48 lg:shrink-0 lg:pt-2">
-                    <div>
-                      <p className="text-sm font-semibold text-slate-900">
-                        {label}
-                      </p>
-                      <p
-                        className={`mt-1 text-xs font-medium ${day.isAvailable ? "text-emerald-600" : "text-slate-400"}`}
+  const dayRows = (list: DayAvailability[]) => (
+          <ul className="divide-y divide-slate-100">
+            {list.map((day) => {
+              const label =
+                DAYS.find((item) => item.key === day.day)?.label ?? day.day;
+              const dayError = getDayError(day);
+              return (
+                <li key={day.day} className="px-4 py-4 sm:px-6">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-3 xl:max-2xl:gap-x-2">
+                    <label className="flex w-full cursor-pointer items-center gap-3 sm:w-36">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={day.isAvailable}
+                        aria-label={`Open on ${label}`}
+                        onClick={() =>
+                          updateDay(day.day, { isAvailable: !day.isAvailable })
+                        }
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${day.isAvailable ? "bg-blue-600" : "bg-slate-300"}`}
                       >
-                        {day.isAvailable ? "Open" : "Closed"}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={day.isAvailable}
-                      onClick={() =>
-                        updateDay(day.day, { isAvailable: !day.isAvailable })
-                      }
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full ${day.isAvailable ? "bg-blue-600" : "bg-slate-200"}`}
-                    >
+                        <span
+                          className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${day.isAvailable ? "translate-x-6" : "translate-x-1"}`}
+                        />
+                      </button>
                       <span
-                        className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${day.isAvailable ? "translate-x-6" : "translate-x-1"}`}
-                      />
-                    </button>
-                  </div>
-                  {day.isAvailable ? (
-                    <div className="min-w-0 flex-1 space-y-4">
-                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                        <div>
-                          <label className="mb-2 block text-xs font-medium text-slate-500">
-                            Opening time
-                          </label>
+                        className={`font-semibold ${day.isAvailable ? "text-slate-900" : "text-slate-500"}`}
+                      >
+                        {label}
+                      </span>
+                      {!day.isAvailable && (
+                        <span className="ml-auto text-sm text-slate-500 sm:ml-0">
+                          Closed
+                        </span>
+                      )}
+                    </label>
+
+                    {day.isAvailable && (
+                      <>
+                        <div className="flex w-full items-center gap-2 text-sm text-slate-500 sm:w-auto">
                           <input
                             type="time"
+                            aria-label={`${label} opens`}
                             value={day.startTime}
                             onChange={(event) =>
                               updateDay(day.day, {
                                 startTime: event.target.value,
                               })
                             }
-                            className="w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm outline-none focus:border-blue-500"
+                            className={CLOCK_FIELD}
                           />
-                        </div>
-                        <div>
-                          <label className="mb-2 block text-xs font-medium text-slate-500">
-                            Closing time
-                          </label>
+                          to
                           <input
                             type="time"
+                            aria-label={`${label} closes`}
                             value={day.endTime}
                             onChange={(event) =>
                               updateDay(day.day, {
                                 endTime: event.target.value,
                               })
                             }
-                            className="w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm outline-none focus:border-blue-500"
+                            className={CLOCK_FIELD}
                           />
                         </div>
-                      </div>
-                      <label className="flex items-center gap-2 text-sm text-slate-700">
-                        <Coffee size={16} className="text-slate-500" />
-                        <input
-                          type="checkbox"
-                          checked={day.breakEnabled}
-                          onChange={(event) =>
-                            updateDay(day.day, {
-                              breakEnabled: event.target.checked,
-                            })
-                          }
-                          className="h-4 w-4 accent-blue-600"
-                        />
-                        Break
-                      </label>
-                      {day.breakEnabled && (
-                        <div className="grid gap-4 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">
-                          <div>
-                            <label className="mb-2 block text-xs font-medium text-slate-500">
-                              Break starts
-                            </label>
-                            <input
-                              type="time"
-                              value={day.breakStart}
-                              onChange={(event) =>
-                                updateDay(day.day, {
-                                  breakStart: event.target.value,
-                                })
-                              }
-                              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"
-                            />
-                          </div>
-                          <div>
-                            <label className="mb-2 block text-xs font-medium text-slate-500">
-                              Break ends
-                            </label>
-                            <input
-                              type="time"
-                              value={day.breakEnd}
-                              onChange={(event) =>
-                                updateDay(day.day, {
-                                  breakEnd: event.target.value,
-                                })
-                              }
-                              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm"
-                            />
-                          </div>
+                        <div className="flex flex-wrap items-center gap-1 sm:ml-auto xl:max-2xl:gap-0">
+                          <button
+                            type="button"
+                            aria-pressed={day.breakEnabled}
+                            title="Break"
+                            onClick={() =>
+                              updateDay(day.day, {
+                                breakEnabled: !day.breakEnabled,
+                              })
+                            }
+                            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 xl:max-2xl:px-2 text-sm font-semibold transition ${day.breakEnabled ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:bg-slate-100"}`}
+                          >
+                            <Coffee size={15} />
+                            <span className="xl:max-2xl:sr-only">Break</span>
+                          </button>
+                          {openDays.length > 1 && !dayError && (
+                            <button
+                              type="button"
+                              onClick={() => copyToOpenDays(day)}
+                              title="Copy to all: use these hours on every open day"
+                              className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 xl:max-2xl:px-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50"
+                            >
+                              <Copy size={15} />
+                              <span className="xl:max-2xl:sr-only">Copy to all</span>
+                            </button>
+                          )}
                         </div>
-                      )}
-                      {dayError && (
-                        <p className="flex items-center gap-1.5 text-xs font-medium text-red-600">
-                          <AlertCircle size={14} />
-                          {dayError}
-                        </p>
-                      )}
+                      </>
+                    )}
+                  </div>
+
+                  {day.isAvailable && day.breakEnabled && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-500 sm:pl-40">
+                      <span className="w-full sm:w-auto">Break from</span>
+                      <input
+                        type="time"
+                        aria-label={`${label} break starts`}
+                        value={day.breakStart}
+                        onChange={(event) =>
+                          updateDay(day.day, { breakStart: event.target.value })
+                        }
+                        className={CLOCK_FIELD}
+                      />
+                      to
+                      <input
+                        type="time"
+                        aria-label={`${label} break ends`}
+                        value={day.breakEnd}
+                        onChange={(event) =>
+                          updateDay(day.day, { breakEnd: event.target.value })
+                        }
+                        className={CLOCK_FIELD}
+                      />
                     </div>
-                  ) : (
-                    <p className="text-sm text-slate-400 lg:pt-3">
-                      Unavailable on {label}s.
+                  )}
+                  {dayError && (
+                    <p className="mt-3 flex items-center gap-1.5 text-sm font-medium text-red-600">
+                      <AlertCircle size={15} />
+                      {dayError}
                     </p>
                   )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+                </li>
+              );
+            })}
+          </ul>
+  );
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <h2 className="text-base font-semibold text-slate-900">
-          Date exceptions
-        </h2>
+  return (
+    <div className="w-full space-y-4 sm:space-y-6">
+      <div>
+        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl lg:text-3xl">
+          Hours
+        </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Close a date or replace that day&apos;s hours. The next 60 days
-          already saved are listed below.
-        </p>
-        <form
-          onSubmit={handleExceptionSubmit}
-          className="mt-5 grid gap-4 md:grid-cols-2"
-        >
-          <div>
-            <label className="mb-2 block text-xs font-medium text-slate-500">
-              Date
-            </label>
-            <input
-              type="date"
-              required
-              value={exceptionDate}
-              onChange={(event) => setExceptionDate(event.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm"
-            />
-          </div>
-          <label className="flex items-end gap-2 pb-3 text-sm text-slate-700">
-            <input
-              type="checkbox"
-              checked={closed}
-              onChange={(event) => setClosed(event.target.checked)}
-              className="h-4 w-4 accent-blue-600"
-            />
-            Closed for the whole day
-          </label>
-          {!closed && (
-            <>
-              <div>
-                <label className="mb-2 block text-xs font-medium text-slate-500">
-                  Opens
-                </label>
-                <input
-                  type="time"
-                  required
-                  value={exceptionStart}
-                  onChange={(event) => setExceptionStart(event.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-2 block text-xs font-medium text-slate-500">
-                  Closes
-                </label>
-                <input
-                  type="time"
-                  required
-                  value={exceptionEnd}
-                  onChange={(event) => setExceptionEnd(event.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm"
-                />
-              </div>
-            </>
-          )}
-          <div className="md:col-span-2">
-            <label className="mb-2 block text-xs font-medium text-slate-500">
-              Note
-            </label>
-            <input
-              value={exceptionNote}
-              onChange={(event) => setExceptionNote(event.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm"
-            />
-          </div>
-          <div>
-            <button
-              type="submit"
-              disabled={pending}
-              className="w-full rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white disabled:opacity-60 md:w-auto"
-            >
-              Add exception
-            </button>
-          </div>
-        </form>
-        <div className="mt-6 divide-y divide-slate-100">
-          {exceptions.length === 0 && (
-            <p className="text-sm text-slate-500">
-              No exceptions in the next 60 days.
-            </p>
-          )}
-          {exceptions.map((item) => (
-            <div
-              key={`${item.date}-${item.note ?? ""}`}
-              className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"
-            >
-              <p className="font-medium text-slate-800">{item.date}</p>
-              <p className="text-slate-500">
-                {item.is_closed
-                  ? "Closed"
-                  : `${item.start_time ? clock(item.start_time) : ""} – ${item.end_time ? clock(item.end_time) : ""}`}
-                {item.note ? ` · ${item.note}` : ""}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <div className="flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50/50 p-5">
-        <Info size={18} className="mt-0.5 shrink-0 text-blue-600" />
-        <p className="text-sm leading-relaxed text-blue-900/80">
-          Weekly hours decide which slots can be booked. Exceptions override a
-          single date. Booking rules for deposits, notice, and cancellation live
-          in Settings.
+          {openDays.length === 0
+            ? "You are closed every day, so customers cannot book yet."
+            : `Open ${openDays.length} day${openDays.length === 1 ? "" : "s"} a week, ${hoursLabel(totalHours)} in total.`}
         </p>
       </div>
 
-      <ConfirmDialog
-        open={confirmSaveOpen}
-        title="Update weekly working hours?"
-        description={`This replaces your active weekly schedule (${summary.availableDays} open day(s), ${summary.totalWorkingHours.toFixed(1)} hours/week) for future customer bookings.`}
-        confirmLabel="Update schedule"
-        tone="primary"
-        pending={pending}
-        onConfirm={executeSave}
-        onCancel={() => setConfirmSaveOpen(false)}
-      />
+      <div aria-live="polite">
+        {error && (
+          <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+            {error}
+          </p>
+        )}
+        {message && (
+          <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+            {message}
+          </p>
+        )}
+      </div>
 
-      <ConfirmDialog
-        open={confirmExceptionOpen}
-        title={`Add availability exception for ${exceptionDate}?`}
-        description={
-          closed
-            ? `This will mark ${exceptionDate} as closed for the whole day.`
-            : `This will override ${exceptionDate} hours to ${exceptionStart} – ${exceptionEnd}.`
-        }
-        confirmLabel="Add exception"
-        tone={closed ? "warning" : "primary"}
-        pending={pending}
-        onConfirm={executeException}
-        onCancel={() => setConfirmExceptionOpen(false)}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-bold text-slate-900">Weekly hours</h2>
+        {openDays.length === 0 && (
+          <button
+            type="button"
+            onClick={openWeekdays}
+            className="rounded-full bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100"
+          >
+            Use weekdays, 9 to 5
+          </button>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 xl:grid-cols-2">
+        <section
+          data-tour="hours"
+          className="rounded-3xl border border-slate-200 bg-white"
+        >
+          {dayRows(days.slice(0, 4))}
+        </section>
+
+        <div className="space-y-4 sm:space-y-6">
+        <section className="rounded-3xl border border-slate-200 bg-white">
+          {dayRows(days.slice(4))}
+        </section>
+
+        <section className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-6">
+          <h2 className="text-lg font-bold text-slate-900">
+            Days off and special hours
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Change one date without touching your weekly hours. Bookings you
+            already have that day stay in place.
+          </p>
+          <form onSubmit={addException} className="mt-4 space-y-3">
+            <input
+              type="date"
+              required
+              aria-label="Date"
+              min={todayInputValue()}
+              max={nextDate(59)}
+              value={exceptionDate}
+              onChange={(event) => setExceptionDate(event.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+            />
+            <div className="flex rounded-full bg-slate-100 p-1 text-sm font-semibold">
+              {[true, false].map((value) => (
+                <button
+                  key={String(value)}
+                  type="button"
+                  aria-pressed={closed === value}
+                  onClick={() => setClosed(value)}
+                  className={`flex-1 rounded-full py-2 transition ${closed === value ? "bg-blue-600 text-white" : "text-slate-600"}`}
+                >
+                  {value ? "Day off" : "Special hours"}
+                </button>
+              ))}
+            </div>
+            {!closed && (
+              <div className="flex items-center gap-2 text-sm text-slate-500">
+                <input
+                  type="time"
+                  required
+                  aria-label="Opens"
+                  value={exceptionStart}
+                  onChange={(event) => setExceptionStart(event.target.value)}
+                  className={CLOCK_FIELD}
+                />
+                to
+                <input
+                  type="time"
+                  required
+                  aria-label="Closes"
+                  value={exceptionEnd}
+                  onChange={(event) => setExceptionEnd(event.target.value)}
+                  className={CLOCK_FIELD}
+                />
+              </div>
+            )}
+            <input
+              aria-label="Note"
+              maxLength={255}
+              value={exceptionNote}
+              onChange={(event) => setExceptionNote(event.target.value)}
+              placeholder="Note, e.g. Public holiday (customers can see this)"
+              className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
+            />
+            <button
+              type="submit"
+              disabled={
+                pending || (!closed && exceptionStart >= exceptionEnd)
+              }
+              className="w-full rounded-full bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60"
+            >
+              Save date
+            </button>
+          </form>
+          <ul className="mt-4 divide-y divide-slate-100">
+            {upcoming.map((item) => (
+              <li key={item.date} className="flex items-center gap-3 py-3">
+                <div className="min-w-0 flex-1 text-sm">
+                  <p className="font-semibold text-slate-900">
+                    {longDate(item.date)}
+                  </p>
+                  <p className="truncate text-slate-500">
+                    {item.is_closed
+                      ? "Day off"
+                      : `${clock(item.start_time ?? "")} to ${clock(item.end_time ?? "")}`}
+                    {item.note ? `, ${item.note}` : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={pending}
+                  aria-label={`Remove ${longDate(item.date)}`}
+                  onClick={() => removeException(item.date)}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                >
+                  <Trash2 size={17} />
+                </button>
+              </li>
+            ))}
+            {upcoming.length === 0 && (
+              <li className="py-3 text-sm text-slate-500">
+                Nothing planned in the next 60 days.
+              </li>
+            )}
+          </ul>
+        </section>
+        </div>
+      </div>
+
+      {dirty && (
+        <div className="sticky bottom-20 z-20 mx-auto flex max-w-xl items-center gap-2 rounded-full bg-[#1E1248] p-1.5 pl-5 text-sm text-white shadow-xl transition duration-300 starting:translate-y-4 starting:opacity-0 lg:bottom-6">
+          <span className="min-w-0 flex-1 truncate">
+            {isValid ? "Unsaved changes" : "Fix the times in red"}
+          </span>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => setDays(savedDays)}
+            className="rounded-full px-3 py-2.5 font-semibold text-white/80 hover:text-white"
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            disabled={!isValid || pending}
+            onClick={saveHours}
+            className="rounded-full bg-blue-600 px-5 py-2.5 font-semibold transition hover:bg-blue-500 disabled:opacity-50"
+          >
+            {pending ? "Saving..." : "Save hours"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

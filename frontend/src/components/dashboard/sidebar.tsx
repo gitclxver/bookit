@@ -7,24 +7,62 @@ import {
   CalendarDays,
   BriefcaseBusiness,
   Clock3,
+  Compass,
+  Menu,
   Settings,
   X,
-  CalendarCheck,
   Wallet,
   ScrollText,
   LogOut,
   ExternalLink,
 } from "lucide-react";
+import Brand from "@/components/ui/brand";
 import { useAuth } from "@/components/dashboard/auth-provider";
+import { useTour } from "@/components/dashboard/tour";
 
 const navigation = [
-  { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
+  { label: "Home", href: "/dashboard", icon: LayoutDashboard },
   { label: "Bookings", href: "/dashboard/bookings", icon: CalendarDays },
   { label: "Services", href: "/dashboard/services", icon: BriefcaseBusiness },
-  { label: "Availability", href: "/dashboard/availability", icon: Clock3 },
+  { label: "Hours", href: "/dashboard/availability", icon: Clock3 },
   { label: "Payments", href: "/dashboard/payments", icon: Wallet },
-  { label: "Audit log", href: "/dashboard/audit", icon: ScrollText },
+  { label: "Settings", href: "/dashboard/settings", icon: Settings },
+  { label: "Activity", href: "/dashboard/audit", icon: ScrollText },
 ];
+
+const isActive = (href: string, pathname: string) =>
+  href === "/dashboard" ? pathname === href : pathname.startsWith(href);
+
+export function BottomNav({ onMore }: { onMore: () => void }) {
+  const pathname = usePathname();
+  const main = navigation.slice(0, 4);
+  const inMore = !main.some((item) => isActive(item.href, pathname));
+  const itemClass = (active: boolean) =>
+    `flex min-w-0 flex-1 flex-col items-center gap-1 rounded-2xl py-2 text-[11px] font-semibold ${active ? "bg-blue-50 text-blue-600" : "text-slate-500"}`;
+
+  return (
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-40 flex gap-1 border-t border-slate-200 bg-white px-2 pt-1.5 pb-[max(.375rem,env(safe-area-inset-bottom))] lg:hidden"
+    >
+      {main.map(({ href, label, icon: Icon }) => (
+        <Link
+          key={href}
+          href={href}
+          aria-current={isActive(href, pathname) ? "page" : undefined}
+          className={itemClass(isActive(href, pathname))}
+        >
+          <Icon size={20} />
+          {label}
+        </Link>
+      ))}
+      <button type="button" onClick={onMore} className={itemClass(inMore)}>
+        <Menu size={20} />
+        More
+      </button>
+    </nav>
+  );
+}
 
 interface SidebarProps {
   open: boolean;
@@ -34,8 +72,7 @@ interface SidebarProps {
 export default function Sidebar({ open, onClose }: SidebarProps) {
   const pathname = usePathname();
   const { provider, logout } = useAuth();
-
-  const settingsActive = pathname.startsWith("/dashboard/settings");
+  const { start } = useTour();
 
   return (
     <>
@@ -49,23 +86,12 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-slate-200 bg-white transition-transform duration-200 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-60 flex-col border-r border-slate-200 bg-white transition-transform duration-200 lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex h-20 items-center justify-between border-b border-slate-100 px-6">
-          <Link
-            href="/dashboard"
-            onClick={onClose}
-            className="flex items-center gap-3"
-          >
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white">
-              <CalendarCheck size={21} />
-            </div>
-            <span className="text-xl font-bold tracking-tight text-slate-900">
-              BookIt
-            </span>
-          </Link>
+        <div className="flex h-16 items-center justify-between px-6">
+          <Brand href="/dashboard" onClick={onClose} />
 
           <button
             type="button"
@@ -77,18 +103,11 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-7">
-          <p className="mb-4 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Workspace
-          </p>
-
+        <div className="flex-1 overflow-y-auto px-3 py-4">
           <nav className="space-y-1">
             {navigation.map((item) => {
               const Icon = item.icon;
-              const active =
-                item.href === "/dashboard"
-                  ? pathname === "/dashboard"
-                  : pathname.startsWith(item.href);
+              const active = isActive(item.href, pathname);
 
               return (
                 <Link
@@ -109,55 +128,36 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
           </nav>
         </div>
 
-        <div className="border-t border-slate-100 p-4">
-          <Link
-            href="/dashboard/settings"
-            onClick={onClose}
-            className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium ${
-              settingsActive
-                ? "bg-blue-50 text-blue-700"
-                : "text-slate-600 hover:bg-slate-50"
-            }`}
+        <div className="space-y-1 border-t border-slate-100 p-3 text-sm font-medium text-slate-600">
+          {provider?.username && (
+            <Link
+              href={`/book/${provider.username}`}
+              onClick={onClose}
+              className="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-50 hover:text-slate-900"
+            >
+              <ExternalLink size={18} />
+              My booking page
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              start();
+            }}
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-50 hover:text-slate-900"
           >
-            <Settings size={19} />
-            Settings
-          </Link>
-
-          <div className="mt-4 rounded-xl bg-slate-50 p-3">
-            <p className="truncate text-sm font-semibold text-slate-800">
-              {provider?.business_name}
-            </p>
-            <p className="mt-1 truncate text-xs text-slate-500">
-              @{provider?.username}
-            </p>
-            {provider?.username && (
-              <Link
-                href={`/book/${provider.username}`}
-                onClick={onClose}
-                className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700"
-              >
-                Public booking page
-                <ExternalLink size={12} />
-              </Link>
-            )}
-            <div className="mt-3 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={logout}
-                className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 hover:text-slate-900"
-              >
-                <LogOut size={14} />
-                Sign out
-              </button>
-              <Link
-                href="/profile"
-                onClick={onClose}
-                className="text-xs font-medium text-slate-500 hover:text-slate-800"
-              >
-                Customer view
-              </Link>
-            </div>
-          </div>
+            <Compass size={18} />
+            Take the tour
+          </button>
+          <button
+            type="button"
+            onClick={logout}
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-50 hover:text-slate-900"
+          >
+            <LogOut size={18} />
+            Sign out
+          </button>
         </div>
       </aside>
     </>

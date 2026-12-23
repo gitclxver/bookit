@@ -6,10 +6,10 @@ class BookingRuleIn(BaseModel):
     deposit_type: str | None = Field(default=None, pattern="^(PERCENT|FIXED)$")
     deposit_percent: int | None = Field(default=None, ge=0, le=100)
     deposit_amount: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
-    min_notice_hours: int | None = Field(default=None, ge=0)
-    max_advance_days: int | None = Field(default=None, gt=0)
-    payment_window_minutes: int | None = Field(default=None, gt=0)
-    cancellation_notice_hours: int | None = Field(default=None, ge=0)
+    min_notice_hours: int | None = Field(default=None, ge=0, le=8760)
+    max_advance_days: int | None = Field(default=None, gt=0, le=3650)
+    payment_window_minutes: int | None = Field(default=None, gt=0, le=525600)
+    cancellation_notice_hours: int | None = Field(default=None, ge=0, le=8760)
 
     @model_validator(mode="after")
     def _deposit_consistency(self):
@@ -30,9 +30,37 @@ class BookingRuleOut(ORMModel):
     cancellation_notice_hours: int
 
 
+class DiscountIn(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    kind: str = Field(pattern="^(GROUP|SESSIONS)$")
+    service_id: int | None = None
+    min_quantity: int = Field(ge=2, le=100)
+    max_quantity: int = Field(ge=2, le=100)
+    percent: int = Field(ge=1, le=90)
+    is_active: bool = True
+
+    @model_validator(mode="after")
+    def _quantities(self):
+        if self.max_quantity < self.min_quantity:
+            raise ValueError("The largest number must not be smaller than the number that earns the discount.")
+        if self.kind == "SESSIONS" and self.max_quantity > 12:
+            raise ValueError("Customers can book up to 12 sessions at once.")
+        return self
+
+class DiscountOut(ORMModel):
+    id: int
+    name: str
+    kind: str
+    service_id: int | None
+    min_quantity: int
+    max_quantity: int
+    percent: int
+    is_active: bool
+
+
 class ServiceCreate(BaseModel):
     name: str = Field(min_length=2, max_length=120)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=5000)
     pricing_type: str = Field(pattern="^(FIXED|HOURLY)$")
     price: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
     duration_minutes: int = Field(default=60, gt=0, le=1440)
@@ -40,7 +68,7 @@ class ServiceCreate(BaseModel):
 
 class ServiceUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=120)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=5000)
     pricing_type: str | None = Field(default=None, pattern="^(FIXED|HOURLY)$")
     price: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
     duration_minutes: int | None = Field(default=None, gt=0, le=1440)
@@ -59,3 +87,4 @@ class ServiceOut(ORMModel):
     is_active: bool
     rule_override: BookingRuleOut | None = None
     resolved_deposit: Decimal | None = None
+    discounts: list[DiscountOut] = []

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   Ban,
@@ -11,16 +12,19 @@ import {
   CheckCheck,
   ChevronRight,
   Clock,
+  Compass,
   CreditCard,
   Info,
   LogOut,
   PlusCircle,
   Search,
   User,
+  UserCog,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import {
   clearCustomerSession,
+  getCustomerToken,
   rememberProvider,
   saveCustomerSession,
   useCustomerHint,
@@ -29,6 +33,7 @@ import {
   useRecentProviders,
 } from "@/lib/customer-session";
 import {
+  bookingExtras,
   bookingStatusClass,
   clock,
   endTime,
@@ -38,11 +43,20 @@ import {
   titleCase,
   todayInputValue,
 } from "@/lib/format";
+import BrandLoader from "@/components/ui/brand-loader";
 import PublicNav from "@/components/customer/public-nav";
+import ManageProfile from "@/components/customer/manage-profile";
+import {
+  markTourDone,
+  useCustomerTour,
+  type ProfileTab,
+} from "@/components/customer/customer-tour";
 import BookingFlow from "@/components/customer/booking-flow";
 import PaymentSubmitCard from "@/components/customer/payment-submit-card";
 import CopyButton from "@/components/ui/copy-button";
 import PasswordInput from "@/components/ui/password-input";
+import AuthLayout, { AuthTabs, AuthTitle, SpamNote } from "@/components/ui/auth-layout";
+import VerifyEmailGate from "@/components/ui/verify-email-gate";
 import { readCache, writeCache } from "@/lib/swr-cache";
 import { useBackendWarmup, warmUpBackend } from "@/lib/server-warmup";
 import type {
@@ -65,12 +79,20 @@ const STATUSES = [
   "REJECTED",
 ];
 
-type ProfileTab = "bookings" | "book" | "notifications" | "track";
-
 export default function CustomerProfilePage() {
+  return (
+    <Suspense fallback={<BrandLoader />}>
+      <CustomerProfileContent />
+    </Suspense>
+  );
+}
+
+function CustomerProfileContent() {
   const ready = useMountedClient();
   const token = useCustomerToken();
   const hint = useCustomerHint();
+  const waiting = hint?.awaiting_verification;
+  const verified = waiting === undefined ? undefined : !waiting;
   const recentProviders = useRecentProviders();
   const wakeState = useBackendWarmup();
 
@@ -79,7 +101,10 @@ export default function CustomerProfilePage() {
   }, []);
 
   // Auth screen state
-  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const linkedMode =
+    useSearchParams().get("mode") === "register" ? "register" : "login";
+  const [chosenMode, setAuthMode] = useState<"login" | "register" | null>(null);
+  const authMode = chosenMode ?? linkedMode;
   const [authPending, setAuthPending] = useState(false);
   const [authError, setAuthError] = useState("");
   const [email, setEmail] = useState("");
@@ -90,6 +115,9 @@ export default function CustomerProfilePage() {
 
   // Authenticated portal state
   const [tab, setTab] = useState<ProfileTab>("bookings");
+  const { start: startTour, offer: offerTour, demo, overlay } =
+    useCustomerTour(setTab);
+  const customerEmail = hint?.email ?? "";
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loadingData, setLoadingData] = useState(false);
@@ -114,6 +142,7 @@ export default function CustomerProfilePage() {
   const [payProviderUsername, setPayProviderUsername] = useState("");
   const [payMethods, setPayMethods] = useState<PaymentMethodPublic[]>([]);
   const [loadingPayMethods, setLoadingPayMethods] = useState(false);
+  const payRequest = useRef(0);
 
   // Standalone Track tab
   const [trackRefInput, setTrackRefInput] = useState("");
@@ -167,8 +196,38 @@ export default function CustomerProfilePage() {
     }
   }, []);
 
-  useEffect(() => {
+  const checkAccount = useCallback(async () => {
     if (!token) return;
+    try {
+      const account = await api.customerMe(token);
+      if (getCustomerToken() === token) saveCustomerSession(token, account);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        clearCustomerSession();
+        return;
+      }
+      throw caught;
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (!token || verified) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const run = () => {
+      checkAccount().catch(() => {
+        if (active) timer = setTimeout(run, 5000);
+      });
+    };
+    run();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [token, verified, checkAccount]);
+
+  useEffect(() => {
+    if (!token || !verified) return;
     let active = true;
     const cacheKey = `customer_portal:${token.slice(-16)}`;
     const cached = readCache<{
@@ -181,6 +240,10 @@ export default function CustomerProfilePage() {
         setBookings(cached.bookings);
         setNotifications(cached.notifications);
       });
+    } else {
+      Promise.resolve().then(() => {
+        if (active) setLoadingData(true);
+      });
     }
     Promise.all([api.customerBookings(token), api.customerNotifications(token)])
       .then(([myBookings, myNotifications]) => {
@@ -192,6 +255,7 @@ export default function CustomerProfilePage() {
         setBookings(myBookings);
         setNotifications(myNotifications);
         setDataError("");
+        if (myBookings.length === 0) offerTour(customerEmail);
       })
       .catch((caught) => {
         if (!active) return;
@@ -209,11 +273,12 @@ export default function CustomerProfilePage() {
               : "Could not load your bookings and notifications.",
           );
         }
-      });
+      })
+      .finally(() => setLoadingData(false));
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, verified, customerEmail, offerTour]);
 
   async function handleAuthSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -240,11 +305,11 @@ export default function CustomerProfilePage() {
               first_name: firstName.trim(),
               last_name: lastName.trim(),
               phone: phone.trim() || null,
+              awaiting_verification: true,
             }
           : { email: cleanEmail };
 
       saveCustomerSession(response.access_token, nextHint);
-      await loadPortalData(response.access_token);
     } catch (caught) {
       setAuthError(
         caught instanceof ApiError
@@ -337,13 +402,16 @@ export default function CustomerProfilePage() {
   async function loadMethodsForPayment(username: string) {
     const clean = username.trim().replace(/^@/, "").toLowerCase();
     if (!clean) return;
+    const request = ++payRequest.current;
     setLoadingPayMethods(true);
     setDataError("");
     try {
       const methods = await api.publicPaymentMethods(clean);
+      if (request !== payRequest.current) return;
       setPayMethods(methods);
       rememberProvider(clean);
     } catch (caught) {
+      if (request !== payRequest.current) return;
       setPayMethods([]);
       setDataError(
         caught instanceof ApiError
@@ -351,7 +419,7 @@ export default function CustomerProfilePage() {
           : "Could not load payment methods for that provider.",
       );
     } finally {
-      setLoadingPayMethods(false);
+      if (request === payRequest.current) setLoadingPayMethods(false);
     }
   }
 
@@ -396,6 +464,9 @@ export default function CustomerProfilePage() {
             matchedBooking.status === "CONFIRMED") &&
           matchedBooking.payment_status !== "PAID";
         setPayBookingId(isPaymentNote && payable ? matchedBooking.id : null);
+        setPayMethods([]);
+        if (isPaymentNote && payable && matchedBooking.provider_username)
+          void loadMethodsForPayment(matchedBooking.provider_username);
         return;
       }
 
@@ -485,11 +556,7 @@ export default function CustomerProfilePage() {
   ).length;
 
   if (!ready) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
-        Loading customer profile...
-      </div>
-    );
+    return <BrandLoader />;
   }
 
   const today = todayInputValue();
@@ -503,181 +570,176 @@ export default function CustomerProfilePage() {
 
   if (!token) {
     return (
-      <div className="min-h-screen bg-slate-50">
-        <PublicNav />
-        <div className="flex items-center justify-center px-4 py-12">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white">
-                <User size={20} />
-              </div>
-              <div>
-                <p className="text-lg font-bold text-slate-900">
-                  Customer Profile
-                </p>
-                <p className="text-sm text-slate-500">
-                  Manage bookings, payments &amp; alerts
-                </p>
-              </div>
-            </div>
+      <AuthLayout
+        eyebrow="Your bookings"
+        heading="Everything you booked, in one place."
+        points={[
+          { Icon: CalendarDays, text: "See every appointment" },
+          { Icon: CalendarClock, text: "Reschedule or cancel" },
+          { Icon: CreditCard, text: "Pay deposits" },
+          { Icon: Bell, text: "Get booking alerts" },
+        ]}
+      >
+        <AuthTitle
+          Icon={User}
+          label="Customer profile"
+          title={
+            authMode === "login"
+              ? "Sign in to your profile"
+              : "Create a customer account"
+          }
+          text={
+            authMode === "login"
+              ? "See your appointments, make changes, pay deposits and read notifications in one place."
+              : "We will email you a link to confirm your address before your profile opens."
+          }
+        />
+        <AuthTabs
+          options={[
+            { id: "login", label: "Sign in" },
+            { id: "register", label: "Register" },
+          ]}
+          value={authMode}
+          onChange={(mode) => {
+            setAuthMode(mode);
+            setAuthError("");
+          }}
+        />
 
-            <h1 className="mt-6 text-2xl font-bold text-slate-900">
-              {authMode === "login"
-                ? "Sign in to your profile"
-                : "Create a customer account"}
-            </h1>
-            <p className="mt-2 text-sm text-slate-500">
-              {authMode === "login"
-                ? "View all your appointments, reschedule or cancel, pay deposits, and read notifications in one place."
-                : "Sign up to keep your bookings organized and manage everything from your profile."}
-            </p>
-
-            <div className="mt-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-sm font-semibold">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode("login");
-                  setAuthError("");
-                }}
-                className={`rounded-lg px-3 py-2 ${
-                  authMode === "login"
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-500"
-                }`}
-              >
-                Sign in
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode("register");
-                  setAuthError("");
-                }}
-                className={`rounded-lg px-3 py-2 ${
-                  authMode === "register"
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-500"
-                }`}
-              >
-                Register
-              </button>
-            </div>
-
-            <form onSubmit={handleAuthSubmit} className="mt-6 space-y-4">
-              {authMode === "register" && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      First name
-                    </label>
-                    <input
-                      required
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
-                      className={fieldClass}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                      Last name
-                    </label>
-                    <input
-                      required
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      className={fieldClass}
-                    />
-                  </div>
-                </div>
-              )}
-
+        <form onSubmit={handleAuthSubmit} className="mt-6 space-y-4">
+          {authMode === "register" && (
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                  Email
+                  First name
                 </label>
                 <input
                   required
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
                   className={fieldClass}
                 />
               </div>
-
-              {authMode === "register" && (
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                    Phone (optional)
-                  </label>
-                  <input
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className={fieldClass}
-                  />
-                </div>
-              )}
-
               <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label className="block text-sm font-medium text-slate-700">
-                    Password
-                  </label>
-                  {authMode === "login" && (
-                    <Link
-                      href="/forgot-password?role=customer"
-                      className="text-xs font-semibold text-blue-600 hover:underline"
-                    >
-                      Forgot password?
-                    </Link>
-                  )}
-                </div>
-                <PasswordInput
-                  value={password}
-                  onChange={setPassword}
+                <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  Last name
+                </label>
+                <input
                   required
-                  minLength={authMode === "register" ? 8 : undefined}
-                  autoComplete={
-                    authMode === "login" ? "current-password" : "new-password"
-                  }
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  className={fieldClass}
                 />
               </div>
-
-              {authError && (
-                <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
-                  {authError}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={authPending}
-                className="w-full rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
-              >
-                {authPending
-                  ? "Please wait..."
-                  : authMode === "login"
-                    ? "Sign in"
-                    : "Create customer account"}
-              </button>
-            </form>
-
-            <div className="mt-6 border-t border-slate-100 pt-5 text-center text-xs text-slate-500">
-              Don&apos;t want an account?{" "}
-              <Link
-                href="/book"
-                className="font-semibold text-blue-600 hover:underline"
-              >
-                Book without signing in →
-              </Link>
             </div>
+          )}
+
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-slate-700">
+              Email
+            </label>
+            <input
+              required
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className={fieldClass}
+            />
+            {authMode === "register" && <SpamNote />}
           </div>
+
+          {authMode === "register" && (
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                Phone (optional)
+              </label>
+              <input
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className={fieldClass}
+              />
+            </div>
+          )}
+
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="block text-sm font-medium text-slate-700">
+                Password
+              </label>
+              {authMode === "login" && (
+                <Link
+                  href="/forgot-password?role=customer"
+                  className="text-xs font-semibold text-blue-600 hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              )}
+            </div>
+            <PasswordInput
+              value={password}
+              onChange={setPassword}
+              required
+              minLength={authMode === "register" ? 8 : undefined}
+              autoComplete={
+                authMode === "login" ? "current-password" : "new-password"
+              }
+            />
+          </div>
+
+          {authError && (
+            <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+              {authError}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={authPending}
+            className="w-full rounded-full bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+          >
+            {authPending
+              ? "Please wait..."
+              : authMode === "login"
+                ? "Sign in"
+                : "Create customer account"}
+          </button>
+        </form>
+
+        <div className="mt-6 border-t border-slate-100 pt-5 text-center text-xs text-slate-500">
+          Don&apos;t want an account?{" "}
+          <Link
+            href="/book"
+            className="font-semibold text-blue-600 hover:underline"
+          >
+            Book without signing in →
+          </Link>
         </div>
-      </div>
+      </AuthLayout>
+    );
+  }
+
+  if (verified === undefined) {
+    return <BrandLoader />;
+  }
+
+  if (!verified) {
+    return (
+      <VerifyEmailGate
+        role="customer"
+        email={hint?.email ?? ""}
+        onCheck={checkAccount}
+        onChangeEmail={async (nextEmail) => {
+          await api.updateCustomer(token, { email: nextEmail });
+          await checkAccount();
+        }}
+        onSignOut={handleLogout}
+      />
     );
   }
 
   return (
     <div className="min-h-screen bg-slate-50">
+      {overlay}
       <PublicNav customerSignedIn={true} customerLabel={customerLabel} />
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:space-y-7 sm:px-6 sm:py-10">
@@ -716,15 +778,23 @@ export default function CustomerProfilePage() {
             <button
               type="button"
               onClick={() => setTab("book")}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 sm:flex-initial"
+              className="inline-flex basis-full sm:basis-auto whitespace-nowrap items-center justify-center gap-2 rounded-full bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 sm:flex-initial"
             >
               <PlusCircle size={16} />
               New booking
             </button>
             <button
               type="button"
+              onClick={() => startTour(customerEmail)}
+              className="inline-flex flex-1 whitespace-nowrap items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:flex-initial"
+            >
+              <Compass size={16} />
+              Take the tour
+            </button>
+            <button
+              type="button"
               onClick={handleLogout}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:flex-initial"
+              className="inline-flex flex-1 whitespace-nowrap items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:flex-initial"
             >
               <LogOut size={16} />
               Sign out
@@ -790,6 +860,11 @@ export default function CustomerProfilePage() {
               label: "Track by Reference",
               icon: Search,
             },
+            {
+              id: "manage" as const,
+              label: "Manage profile",
+              icon: UserCog,
+            },
           ].map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -798,7 +873,7 @@ export default function CustomerProfilePage() {
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition sm:justify-start sm:gap-2 sm:px-4 sm:text-sm ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition last:col-span-2 sm:justify-start sm:gap-2 sm:px-4 sm:text-sm ${
                   active
                     ? "bg-blue-600 text-white"
                     : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -820,6 +895,16 @@ export default function CustomerProfilePage() {
           <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
             {dataError}
           </p>
+        )}
+
+        {tab === "manage" && (
+          <ManageProfile
+            token={token}
+            onSaved={(account, newToken) => {
+              markTourDone(account.email);
+              saveCustomerSession(newToken ?? token, account);
+            }}
+          />
         )}
 
         {/* TAB 1: MY BOOKINGS */}
@@ -852,9 +937,9 @@ export default function CustomerProfilePage() {
               </select>
             </div>
 
-            {loadingData ? (
-              <p className="text-sm text-slate-500">Loading your bookings...</p>
-            ) : filteredBookings.length === 0 ? (
+            {loadingData && !demo ? (
+              <BrandLoader inline />
+            ) : filteredBookings.length === 0 && !demo ? (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
                 <CalendarDays size={30} className="mx-auto text-slate-300" />
                 <p className="mt-3 font-semibold text-slate-800">
@@ -867,14 +952,18 @@ export default function CustomerProfilePage() {
                 <button
                   type="button"
                   onClick={() => setTab("book")}
-                  className="mt-4 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+                  className="mt-4 rounded-full bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
                 >
                   Book a service
                 </button>
               </div>
             ) : (
               <div className="space-y-4">
-                {filteredBookings.map((booking) => {
+                {(demo
+                  ? [demo, ...filteredBookings]
+                  : filteredBookings
+                ).map((booking) => {
+                  const isDemo = booking === demo;
                   const canReschedule =
                     booking.status === "PENDING_CONFIRMATION" ||
                     booking.status === "CONFIRMED";
@@ -885,12 +974,15 @@ export default function CustomerProfilePage() {
                   const canPay =
                     (booking.status === "PENDING_PAYMENT" ||
                       booking.status === "CONFIRMED") &&
-                    booking.payment_status !== "PAID";
+                    booking.payment_status !== "PAID" &&
+                    !booking.series_reference;
                   const trackDetail = trackById[booking.id];
 
                   return (
                     <div
                       key={booking.id}
+                      inert={isDemo}
+                      data-tour={isDemo ? "customer-demo" : undefined}
                       className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -914,6 +1006,11 @@ export default function CustomerProfilePage() {
                           <h3 className="mt-2 text-lg font-bold text-slate-900">
                             {booking.service_name}
                           </h3>
+                          {bookingExtras(booking) && (
+                            <p className="mt-0.5 text-xs font-semibold text-blue-700">
+                              {bookingExtras(booking)}
+                            </p>
+                          )}
                           {trackDetail && (
                             <p className="mt-0.5 text-xs font-medium text-slate-500">
                               Provider: {trackDetail.provider_name}
@@ -951,10 +1048,26 @@ export default function CustomerProfilePage() {
                             )}
                         </div>
 
-                        <div className="text-right">
+                        <div className="sm:text-right">
                           <p className="text-lg font-bold text-slate-900">
-                            {money(booking.total_price, booking.currency)}
+                            {booking.series_reference
+                              ? "Included"
+                              : money(booking.total_price, booking.currency)}
                           </p>
+                          {booking.series_reference && (
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              Paid with {booking.series_reference}
+                            </p>
+                          )}
+                          {booking.discount_name && (
+                            <p className="mt-0.5 text-xs font-medium text-emerald-700">
+                              {booking.discount_name}, saved{" "}
+                              {money(
+                                booking.discount_amount ?? 0,
+                                booking.currency,
+                              )}
+                            </p>
+                          )}
                           {Number(booking.deposit_required) > 0 && (
                             <p className="mt-0.5 text-xs text-slate-500">
                               Deposit:{" "}
@@ -967,11 +1080,14 @@ export default function CustomerProfilePage() {
                         </div>
                       </div>
 
-                      <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+                      <div
+                        data-tour={isDemo ? "customer-demo-actions" : undefined}
+                        className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4"
+                      >
                         <a
                           href={api.bookingCalendarUrl(booking.reference)}
                           download={`${booking.reference}.ics`}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:py-2"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:py-2"
                         >
                           <CalendarPlus size={14} />
                           Calendar (.ics)
@@ -980,7 +1096,7 @@ export default function CustomerProfilePage() {
                         <button
                           type="button"
                           onClick={() => loadTrackInfo(booking)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:py-2"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:py-2"
                         >
                           <Info size={14} />
                           {trackDetail ? "Refresh status" : "Provider info"}
@@ -990,7 +1106,7 @@ export default function CustomerProfilePage() {
                           <>
                             <Link
                               href={`/book/checkout/${encodeURIComponent(booking.reference)}`}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2.5 text-xs font-semibold text-white hover:bg-blue-700 sm:py-2"
+                              className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-3 py-2.5 text-xs font-semibold text-white hover:bg-blue-700 sm:py-2"
                             >
                               <CreditCard size={14} />
                               Checkout &amp; Pay
@@ -998,12 +1114,13 @@ export default function CustomerProfilePage() {
                             <button
                               type="button"
                               onClick={() => {
-                                setPayBookingId(
-                                  payBookingId === booking.id
-                                    ? null
-                                    : booking.id,
-                                );
+                                const opening = payBookingId !== booking.id;
+                                setPayBookingId(opening ? booking.id : null);
                                 setPayMethods([]);
+                                if (opening && booking.provider_username)
+                                  loadMethodsForPayment(
+                                    booking.provider_username,
+                                  );
                                 setRescheduleId(null);
                                 setCancelId(null);
                               }}
@@ -1109,6 +1226,13 @@ export default function CustomerProfilePage() {
                           className="mt-4 flex flex-col gap-3 rounded-xl bg-red-50/70 p-4 sm:flex-row sm:items-end"
                         >
                           <div className="flex-1">
+                            {(booking.session_count ?? 1) > 1 && (
+                              <p className="mb-2 text-xs font-semibold text-red-900">
+                                {booking.series_reference
+                                  ? "Only this session is cancelled. The price of your plan stays the same."
+                                  : "This is the first session, so cancelling it cancels the rest too."}
+                              </p>
+                            )}
                             <label className="mb-1 block text-xs font-medium text-red-900">
                               Cancellation reason (optional)
                             </label>
@@ -1139,6 +1263,12 @@ export default function CustomerProfilePage() {
 
                       {payBookingId === booking.id && (
                         <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
+                          {loadingPayMethods && (
+                            <p className="text-xs text-slate-500">
+                              Loading payment details...
+                            </p>
+                          )}
+                          {!booking.provider_username && (
                           <form
                             onSubmit={(e) => {
                               e.preventDefault();
@@ -1163,15 +1293,16 @@ export default function CustomerProfilePage() {
                             <button
                               type="submit"
                               disabled={loadingPayMethods}
-                              className="rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white hover:bg-slate-800"
+                              className="rounded-full bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white hover:bg-slate-800"
                             >
                               {loadingPayMethods
                                 ? "Loading..."
                                 : "Load bank details"}
                             </button>
                           </form>
+                          )}
 
-                          {recentProviders.length > 0 && (
+                          {!booking.provider_username && recentProviders.length > 0 && (
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-xs text-slate-400">
                                 Recent:
@@ -1230,7 +1361,10 @@ export default function CustomerProfilePage() {
 
         {/* TAB 3: NOTIFICATIONS */}
         {tab === "notifications" && (
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <section
+            data-tour="customer-notifications"
+            className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-6 sm:py-5">
               <div>
                 <h2 className="text-lg font-semibold text-slate-900">
@@ -1306,7 +1440,10 @@ export default function CustomerProfilePage() {
 
         {/* TAB 4: TRACK ANY BOOKING BY REFERENCE */}
         {tab === "track" && (
-          <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <section
+            data-tour="customer-track"
+            className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+          >
             <div>
               <h2 className="text-lg font-semibold text-slate-900">
                 Track any booking reference
@@ -1330,7 +1467,7 @@ export default function CustomerProfilePage() {
               <button
                 type="submit"
                 disabled={standaloneTrackPending}
-                className="rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                className="rounded-full bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
               >
                 {standaloneTrackPending ? "Looking up..." : "Track booking"}
               </button>
@@ -1393,14 +1530,14 @@ export default function CustomerProfilePage() {
                   <a
                     href={api.bookingCalendarUrl(standaloneTrack.reference)}
                     download={`${standaloneTrack.reference}.ics`}
-                    className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                   >
                     <CalendarPlus size={14} />
                     Add to calendar (.ics)
                   </a>
                   <Link
                     href={`/book/checkout/${encodeURIComponent(standaloneTrack.reference)}`}
-                    className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                    className="inline-flex items-center gap-2 rounded-full bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
                   >
                     <CreditCard size={14} />
                     Open checkout page

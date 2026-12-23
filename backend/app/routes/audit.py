@@ -3,7 +3,7 @@ from sqlalchemy import select, cast, String
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies import get_current_provider
-from app.models.entities import Provider, AuditLog, Booking
+from app.models.entities import Provider, AuditLog, Booking, Payment
 from pydantic import BaseModel, ConfigDict
 from datetime import datetime
 
@@ -22,5 +22,6 @@ def provider_audit_logs(db: Session = Depends(get_db), provider: Provider = Depe
     booking_ids = select(Booking.id).where(Booking.provider_id == provider.id)
     return db.scalars(select(AuditLog).where(
         ((AuditLog.actor_type == "provider") & (AuditLog.actor_id == provider.id)) |
-        ((AuditLog.entity_type == "booking") & (AuditLog.entity_id.in_(select(cast(Booking.id, String)).where(Booking.provider_id == provider.id))))
+        ((AuditLog.entity_type == "booking") & (AuditLog.entity_id.in_(select(cast(Booking.id, String)).where(Booking.provider_id == provider.id)))) |
+        ((AuditLog.entity_type == "payment") & (AuditLog.entity_id.in_(select(cast(Payment.id, String)).where(Payment.booking_id.in_(booking_ids)))))
     ).order_by(AuditLog.created_at.desc()).limit(200)).all()

@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import get_current_provider
-from app.models.entities import BookingRule, Provider, Service
-from app.schemas.service import ServiceCreate, ServiceUpdate, ServiceOut
+from app.models.entities import BookingRule, Discount, Provider, Service
+from app.schemas.service import DiscountIn, DiscountOut, ServiceCreate, ServiceUpdate, ServiceOut
 
 router = APIRouter(tags=["Services"])
 
@@ -143,6 +143,72 @@ def clear_rule_override(
     if service.rule_override is not None:
         db.delete(service.rule_override)
         db.commit()
+
+
+def _check_discount_service(db: Session, provider: Provider, service_id: int | None) -> None:
+    if service_id is not None and not db.scalar(
+        select(Service.id).where(Service.id == service_id, Service.provider_id == provider.id)
+    ):
+        raise HTTPException(404, "Service not found.")
+
+
+def _own_discount(db: Session, provider: Provider, discount_id: int) -> Discount:
+    discount = db.scalar(
+        select(Discount).where(Discount.id == discount_id, Discount.provider_id == provider.id)
+    )
+    if not discount:
+        raise HTTPException(404, "Discount not found.")
+    return discount
+
+
+@router.get("/discounts", response_model=list[DiscountOut])
+def list_discounts(
+    db: Session = Depends(get_db),
+    provider: Provider = Depends(get_current_provider),
+):
+    return db.scalars(
+        select(Discount).where(Discount.provider_id == provider.id).order_by(Discount.id)
+    ).all()
+
+
+@router.post("/discounts", response_model=DiscountOut, status_code=201)
+def create_discount(
+    payload: DiscountIn,
+    db: Session = Depends(get_db),
+    provider: Provider = Depends(get_current_provider),
+):
+    _check_discount_service(db, provider, payload.service_id)
+    discount = Discount(provider_id=provider.id, **payload.model_dump())
+    db.add(discount)
+    db.commit()
+    db.refresh(discount)
+    return discount
+
+
+@router.put("/discounts/{discount_id}", response_model=DiscountOut)
+def update_discount(
+    discount_id: int,
+    payload: DiscountIn,
+    db: Session = Depends(get_db),
+    provider: Provider = Depends(get_current_provider),
+):
+    discount = _own_discount(db, provider, discount_id)
+    _check_discount_service(db, provider, payload.service_id)
+    for key, value in payload.model_dump().items():
+        setattr(discount, key, value)
+    db.commit()
+    db.refresh(discount)
+    return discount
+
+
+@router.delete("/discounts/{discount_id}", status_code=204)
+def delete_discount(
+    discount_id: int,
+    db: Session = Depends(get_db),
+    provider: Provider = Depends(get_current_provider),
+):
+    db.delete(_own_discount(db, provider, discount_id))
+    db.commit()
 
 
 @router.get("/public/providers/{username}/services", response_model=list[ServiceOut])

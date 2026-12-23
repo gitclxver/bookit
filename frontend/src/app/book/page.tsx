@@ -2,6 +2,7 @@
 
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
+import BrandLoader from "@/components/ui/brand-loader";
 import PublicNav from "@/components/customer/public-nav";
 import BookingFlow from "@/components/customer/booking-flow";
 import { useCustomerHint, useCustomerToken } from "@/lib/customer-session";
@@ -18,21 +19,24 @@ function BookPageContent() {
     : null;
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="relative min-h-screen overflow-x-clip bg-white">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -right-40 -top-20 h-[500px] w-[500px] rounded-full bg-[#FDEAF6] blur-3xl"
+      />
       <PublicNav customerSignedIn={Boolean(token)} customerLabel={customerLabel} />
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
-        <div className="mb-8">
-          <p className="text-xs font-bold uppercase tracking-wider text-blue-600">
+      <main className="relative mx-auto max-w-6xl px-4 pb-16 pt-12 sm:px-6 sm:pt-16">
+        <div className="mx-auto mb-10 max-w-2xl text-center">
+          <p className="text-xs font-bold uppercase tracking-[.18em] text-blue-600">
             Book an appointment
           </p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-            Schedule your session in minutes
+          <h1 className="mt-4 text-balance text-4xl font-semibold leading-[1.05] tracking-[-.055em] text-slate-900 sm:text-5xl">
+            Find someone good. Pick a time.
           </h1>
-          <p className="mt-2 max-w-2xl text-sm text-slate-500">
-            Browse a provider&apos;s live services and availability, create a
-            booking without signing in, submit deposit proof, or track an
-            existing booking.
+          <p className="mx-auto mt-5 max-w-xl text-base leading-7 text-slate-500">
+            Search for a provider, see their live availability and book in a few
+            steps. No account needed.
           </p>
         </div>
 
@@ -48,11 +52,7 @@ function BookPageContent() {
 export default function BookPage() {
   return (
     <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
-          Loading booking page...
-        </div>
-      }
+      fallback={<BrandLoader />}
     >
       <BookPageContent />
     </Suspense>

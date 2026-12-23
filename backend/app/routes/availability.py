@@ -1,5 +1,6 @@
 from datetime import date, datetime, timedelta, timezone
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Annotated
+from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.database import get_db
@@ -19,7 +20,7 @@ def get_availability(db: Session = Depends(get_db), provider: Provider = Depends
                       .order_by(AvailabilityWindow.weekday, AvailabilityWindow.start_time)).all()
 
 @router.put("/availability", response_model=list[AvailabilityWindowOut])
-def replace_availability(payload: list[AvailabilityWindowIn], db: Session = Depends(get_db),
+def replace_availability(payload: Annotated[list[AvailabilityWindowIn], Body(max_length=100)], db: Session = Depends(get_db),
                          provider: Provider = Depends(get_current_provider)):
     grouped = {}
     for item in payload:
@@ -39,16 +40,31 @@ def replace_availability(payload: list[AvailabilityWindowIn], db: Session = Depe
 @router.post("/availability/exceptions", status_code=201)
 def add_availability_exception(payload: AvailabilityExceptionIn, db: Session = Depends(get_db),
                                provider: Provider = Depends(get_current_provider)):
+    db.query(AvailabilityException).filter(
+        AvailabilityException.provider_id == provider.id,
+        AvailabilityException.exception_date == payload.exception_date,
+    ).delete()
     row = AvailabilityException(provider_id=provider.id, **payload.model_dump())
     db.add(row)
     db.commit()
     db.refresh(row)
     return row
 
+@router.delete("/availability/exceptions/{exception_date}", status_code=204)
+def remove_availability_exception(exception_date: date, db: Session = Depends(get_db),
+                                  provider: Provider = Depends(get_current_provider)):
+    db.query(AvailabilityException).filter(
+        AvailabilityException.provider_id == provider.id,
+        AvailabilityException.exception_date == exception_date,
+    ).delete()
+    db.commit()
+
 @router.get("/public/providers/{username}/availability")
 def public_availability(username: str, from_date: date, days: int = 14, db: Session = Depends(get_db)):
     if days < 1 or days > 60:
         raise HTTPException(400, "days must be between 1 and 60.")
+    if from_date.year > 9000:
+        raise HTTPException(400, "from_date is out of range.")
     provider = db.scalar(select(Provider).where(Provider.username == username, Provider.is_active.is_(True)))
     if not provider:
         raise HTTPException(404, "Provider not found.")

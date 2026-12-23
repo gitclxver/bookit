@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -10,9 +10,11 @@ import {
   CheckCircle2,
   Clock3,
   Info,
+  MapPin,
   ShieldAlert,
   ShieldCheck,
   Timer,
+  Users,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import {
@@ -29,7 +31,10 @@ import {
   useCustomerToken,
   useProviderToken,
 } from "@/lib/customer-session";
+import BrandLoader from "@/components/ui/brand-loader";
 import PublicNav from "@/components/customer/public-nav";
+import BookingEmailCard from "@/components/customer/booking-email-card";
+import { announceEmailVerified, EMAIL_VERIFIED_KEY } from "@/lib/email-verified";
 import PaymentSubmitCard from "@/components/customer/payment-submit-card";
 import CopyButton from "@/components/ui/copy-button";
 import type {
@@ -57,6 +62,13 @@ function CheckoutContent() {
       ? decodeURIComponent(params.reference).trim().toUpperCase()
       : "";
 
+  const router = useRouter();
+  const confirmToken = useSearchParams().get("confirm");
+  const [confirmNote, setConfirmNote] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+
   const token = useCustomerToken();
   const providerToken = useProviderToken();
   const hint = useCustomerHint();
@@ -83,7 +95,9 @@ function CheckoutContent() {
     }
     setError("");
     try {
-      const tracked = await api.trackBooking(reference);
+      let tracked = await api.trackBooking(reference);
+      if (tracked.series_reference)
+        tracked = await api.trackBooking(tracked.series_reference);
       setBooking(tracked);
 
       if (tracked.provider_username) {
@@ -115,6 +129,46 @@ function CheckoutContent() {
       active = false;
     };
   }, [loadCheckout]);
+
+  useEffect(() => {
+    if (!confirmToken) return;
+    api
+      .verifyBookingEmail(confirmToken)
+      .then(() => {
+        setConfirmNote({
+          ok: true,
+          text: "Email confirmed. We will send updates about this booking there.",
+        });
+        announceEmailVerified();
+        void loadCheckout();
+      })
+      .catch((caught) =>
+        setConfirmNote({
+          ok: false,
+          text:
+            caught instanceof ApiError
+              ? caught.message
+              : "Could not confirm your email. Please open the link again.",
+        }),
+      )
+      .finally(() =>
+        router.replace(`/book/checkout/${encodeURIComponent(reference)}`),
+      );
+  }, [confirmToken, loadCheckout, reference, router]);
+
+  useEffect(() => {
+    if (booking?.email_state !== "pending") return;
+    const refresh = () => void loadCheckout();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === EMAIL_VERIFIED_KEY) refresh();
+    };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [booking?.email_state, loadCheckout]);
 
   useEffect(() => {
     if (!booking?.expires_at || booking.status !== "PENDING_PAYMENT") {
@@ -151,6 +205,14 @@ function CheckoutContent() {
       <PublicNav customerSignedIn={Boolean(token)} customerLabel={customerLabel} />
 
       <main className="mx-auto max-w-5xl space-y-5 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-10">
+        {confirmNote && (
+          <p
+            role="status"
+            className={`rounded-2xl px-4 py-3 text-sm ${confirmNote.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}
+          >
+            {confirmNote.text}
+          </p>
+        )}
         {providerToken ? (
           <div className="space-y-4 rounded-3xl border border-amber-200 bg-white p-6 text-center shadow-sm sm:p-10">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
@@ -167,13 +229,13 @@ function CheckoutContent() {
             <div className="flex flex-col justify-center gap-3 pt-2 sm:flex-row">
               <Link
                 href="/dashboard/payments"
-                className="inline-flex w-full items-center justify-center rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 sm:w-auto"
+                className="inline-flex w-full items-center justify-center rounded-full bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 sm:w-auto"
               >
                 Go to Provider Payments
               </Link>
               <Link
                 href="/dashboard/bookings"
-                className="inline-flex w-full items-center justify-center rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:w-auto"
+                className="inline-flex w-full items-center justify-center rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:w-auto"
               >
                 View Bookings
               </Link>
@@ -204,11 +266,7 @@ function CheckoutContent() {
               )}
             </div>
 
-            {loading && (
-              <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 sm:p-12">
-                Loading booking checkout...
-              </div>
-            )}
+            {loading && <BrandLoader inline />}
 
             {!loading && error && (
               <div className="space-y-4 rounded-3xl border border-red-200 bg-white p-6 text-center shadow-sm sm:p-8">
@@ -218,7 +276,7 @@ function CheckoutContent() {
                 <p className="text-sm text-red-700">{error}</p>
                 <Link
                   href="/book"
-                  className="inline-flex w-full items-center justify-center rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 sm:w-auto sm:py-2.5"
+                  className="inline-flex w-full items-center justify-center rounded-full bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 sm:w-auto sm:py-2.5"
                 >
                   Return to booking page
                 </Link>
@@ -307,6 +365,15 @@ function CheckoutContent() {
                   )}
               </div>
             </section>
+
+            {booking.email_state &&
+              booking.email_state !== "account" &&
+              (booking.email_state === "confirmed" ||
+                ["PENDING_PAYMENT", "PENDING_CONFIRMATION", "CONFIRMED"].includes(
+                  booking.status,
+                )) && (
+                <BookingEmailCard booking={booking} onChange={setBooking} />
+              )}
 
             {/* 3-Step Workflow Clarity */}
             <section className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-3 sm:p-5">
@@ -415,11 +482,9 @@ function CheckoutContent() {
                         status, and notifies the provider.
                       </p>
                       <p>
-                        <strong>Status updates &amp; notifications:</strong> Both
-                        you and the provider receive status notifications when a
-                        booking is reserved, when payment details are submitted,
-                        and when the provider verifies the deposit and confirms
-                        your appointment.
+                        <strong>Status updates:</strong> Once your email is
+                        confirmed, we email you when the provider verifies your
+                        deposit, confirms your appointment or changes it.
                       </p>
                     </div>
                   </div>
@@ -455,6 +520,17 @@ function CheckoutContent() {
                         {provider.location}
                       </p>
                     )}
+                    {provider?.maps_url && (
+                      <a
+                        href={provider.maps_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:underline"
+                      >
+                        <MapPin size={14} />
+                        Open in Google Maps
+                      </a>
+                    )}
                   </div>
 
                   <div>
@@ -477,9 +553,44 @@ function CheckoutContent() {
                       {booking.duration_minutes} min)
                     </span>
                   </div>
+                  {(booking.people ?? 1) > 1 && (
+                    <div className="flex items-center gap-2 text-slate-700">
+                      <Users size={15} className="text-slate-400" />
+                      <span>{booking.people} people</span>
+                    </div>
+                  )}
+                  {(booking.sessions ?? []).length > 0 && (
+                    <div>
+                      <p className="text-xs text-slate-400">
+                        {booking.sessions?.length} sessions
+                      </p>
+                      <ul className="mt-1 space-y-1">
+                        {booking.sessions?.map((item) => (
+                          <li
+                            key={item.reference}
+                            className={
+                              ["CANCELLED", "REJECTED"].includes(item.status)
+                                ? "text-slate-400 line-through"
+                                : "text-slate-700"
+                            }
+                          >
+                            {item.date} at {clock(item.start_time)}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-2 border-t border-slate-100 pt-4 text-sm">
+                  {booking.discount_name && (
+                    <div className="flex justify-between gap-3 text-emerald-700">
+                      <span>{booking.discount_name}</span>
+                      <strong>
+                        -{money(booking.discount_amount ?? 0, booking.currency)}
+                      </strong>
+                    </div>
+                  )}
                   <div className="flex justify-between">
                     <span className="text-slate-500">Total price</span>
                     <strong className="text-slate-900">
@@ -500,7 +611,7 @@ function CheckoutContent() {
                   <a
                     href={api.bookingCalendarUrl(booking.reference)}
                     download={`${booking.reference}.ics`}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                   >
                     <CalendarPlus size={16} />
                     Add to calendar (.ics)
@@ -534,11 +645,7 @@ function CheckoutContent() {
 export default function CheckoutPage() {
   return (
     <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
-          Loading checkout...
-        </div>
-      }
+      fallback={<BrandLoader />}
     >
       <CheckoutContent />
     </Suspense>

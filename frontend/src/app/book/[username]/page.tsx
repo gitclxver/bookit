@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import BrandLoader from "@/components/ui/brand-loader";
 import PublicNav from "@/components/customer/public-nav";
 import BookingFlow from "@/components/customer/booking-flow";
 import { useCustomerHint, useCustomerToken } from "@/lib/customer-session";
@@ -29,7 +30,7 @@ function ProviderBookContent() {
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-blue-600"
           >
             <ArrowLeft size={14} />
-            Switch provider or track a booking
+            Find another provider or view a booking
           </Link>
         </div>
 
@@ -42,11 +43,7 @@ function ProviderBookContent() {
 export default function ProviderBookPage() {
   return (
     <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
-          Loading provider booking page...
-        </div>
-      }
+      fallback={<BrandLoader />}
     >
       <ProviderBookContent />
     </Suspense>

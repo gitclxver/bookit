@@ -115,7 +115,7 @@ Step 2 - Backend on Render:
 1. Connect the repository to Render as a Web Service.
 2. Set Root Directory to backend.
 3. Build Command: pip install -r requirements.txt
-4. Start Command: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+4. Start Command: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --timeout-keep-alive 75
 5. Health Check Path: /health
 6. Add environment variables from backend/.env.example (DATABASE_URL, JWT_SECRET_KEY, APP_NAME, APP_URL, API_PUBLIC_URL, SUPPORT_EMAIL, CORS_ORIGINS, BOOKIT_JOB_SECRET, and EmailJS keys).
    Set APP_URL and CORS_ORIGINS to your Vercel frontend URL.

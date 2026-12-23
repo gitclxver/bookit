@@ -5,13 +5,13 @@ import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/components/dashboard/auth-provider";
-import ConfirmDialog from "@/components/ui/confirm-dialog";
+import { SpamNote } from "@/components/ui/auth-layout";
+import BrandLoader from "@/components/ui/brand-loader";
+import PasswordInput from "@/components/ui/password-input";
 import CopyButton from "@/components/ui/copy-button";
 import type {
-  ApiHomeStatus,
   BookingRules,
   DepositType,
-  HealthStatus,
   Provider,
 } from "@/types/api";
 
@@ -36,14 +36,17 @@ function BusinessProfileForm({
   const [email, setEmail] = useState(provider.email);
   const [phone, setPhone] = useState(provider.phone ?? "");
   const [location, setLocation] = useState(provider.location ?? "");
+  const [mapsUrl, setMapsUrl] = useState(provider.maps_url ?? "");
   const [timezone, setTimezone] = useState(provider.timezone);
   const [currency, setCurrency] = useState(provider.currency);
   const [description, setDescription] = useState(provider.description ?? "");
+  const [currentPassword, setCurrentPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [verifyPending, setVerifyPending] = useState(false);
 
   const cleanUsername = username.trim().toLowerCase();
   const cleanEmail = email.trim().toLowerCase();
+  const emailChanged = cleanEmail !== provider.email.toLowerCase();
 
   async function saveProfile(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -51,18 +54,21 @@ function BusinessProfileForm({
     onError("");
     onSaved("");
     try {
-      const emailChanged = cleanEmail !== provider.email.toLowerCase();
       await api.updateMe(token, {
         business_name: businessName.trim(),
         username: cleanUsername,
-        email: cleanEmail,
+        ...(emailChanged
+          ? { email: cleanEmail, current_password: currentPassword }
+          : {}),
         phone: phone.trim() || null,
         location: location.trim() || null,
+        maps_url: mapsUrl.trim() || null,
         timezone: timezone.trim(),
         currency: currency.trim().toUpperCase(),
         description: description.trim() || null,
       });
       await refreshProvider();
+      setCurrentPassword("");
       onSaved(
         emailChanged
           ? "Profile saved. Please confirm your new email address using the verification link sent to it."
@@ -100,13 +106,17 @@ function BusinessProfileForm({
   return (
     <form
       onSubmit={saveProfile}
+      data-tour="profile"
       className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-slate-900">
           Business profile
         </h2>
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          data-tour="booking-link"
+          className="flex flex-wrap items-center gap-2"
+        >
           <Link
             href={`/book/${provider.username}`}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
@@ -183,6 +193,20 @@ function BusinessProfileForm({
             onChange={(e) => setEmail(e.target.value)}
             className={fieldClass}
           />
+          <SpamNote />
+          {emailChanged && (
+            <label className="mt-3 block text-sm font-medium text-slate-700">
+              <span className="mb-2 block">
+                Current password, to change your email
+              </span>
+              <PasswordInput
+                required
+                value={currentPassword}
+                onChange={setCurrentPassword}
+                autoComplete="current-password"
+              />
+            </label>
+          )}
         </div>
         <div>
           <label className="mb-2 block text-sm font-medium text-slate-700">
@@ -201,8 +225,40 @@ function BusinessProfileForm({
           <input
             value={location}
             onChange={(e) => setLocation(e.target.value)}
+            placeholder="e.g. 12 Independence Avenue, Windhoek"
             className={fieldClass}
           />
+        </div>
+        <div>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <label
+              htmlFor="maps-url"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Google Maps link (optional)
+            </label>
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location.trim() || businessName)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"
+            >
+              Find it
+              <ExternalLink size={12} />
+            </a>
+          </div>
+          <input
+            id="maps-url"
+            type="url"
+            maxLength={500}
+            value={mapsUrl}
+            onChange={(e) => setMapsUrl(e.target.value)}
+            placeholder="https://maps.app.goo.gl/..."
+            className={fieldClass}
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            In Google Maps, open your place, tap Share and copy the link.
+          </p>
         </div>
         <div>
           <label className="mb-2 block text-sm font-medium text-slate-700">
@@ -243,7 +299,7 @@ function BusinessProfileForm({
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
+        className="w-full rounded-full bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
       >
         {pending ? "Saving..." : "Save profile"}
       </button>
@@ -254,10 +310,6 @@ function BusinessProfileForm({
 export default function SettingsPage() {
   const { token, provider, refreshProvider } = useAuth();
   const [rules, setRules] = useState<BookingRules | null>(null);
-  const [apiInfo, setApiInfo] = useState<ApiHomeStatus | null>(null);
-  const [health, setHealth] = useState<HealthStatus | null>(null);
-  const [jobSecret, setJobSecret] = useState("");
-  const [confirmExpiryOpen, setConfirmExpiryOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -277,17 +329,6 @@ export default function SettingsPage() {
             ? caught.message
             : "Could not load booking rules.",
         );
-      });
-    Promise.all([api.home(), api.health()])
-      .then(([homeData, healthData]) => {
-        if (!active) return;
-        setApiInfo(homeData);
-        setHealth(healthData);
-      })
-      .catch(() => {
-        if (!active) return;
-        setApiInfo(null);
-        setHealth(null);
       });
     return () => {
       active = false;
@@ -328,42 +369,17 @@ export default function SettingsPage() {
     }
   }
 
-  async function executeExpiryJob() {
-    if (!jobSecret.trim()) return;
-    setPending(true);
-    setError("");
-    setMessage("");
-    try {
-      const result = await api.expirePendingBookings(jobSecret.trim());
-      setMessage(
-        `Expired pending booking sweep complete: ${result.expired_count} booking(s) expired.`,
-      );
-      setJobSecret("");
-      setConfirmExpiryOpen(false);
-    } catch (caught) {
-      setError(
-        caught instanceof ApiError
-          ? caught.message
-          : "Could not run the pending booking expiry job.",
-      );
-      setConfirmExpiryOpen(false);
-    } finally {
-      setPending(false);
-    }
-  }
-
   if (!provider || !token) {
-    return <p className="text-sm text-slate-500">Loading settings...</p>;
+    return <BrandLoader inline />;
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4 sm:space-y-6">
       <div>
-        <p className="text-sm font-medium text-blue-600">Account</p>
-        <h1 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
+        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl lg:text-3xl">
           Settings
         </h1>
-        <p className="mt-2 text-sm text-slate-500">
+        <p className="mt-1 hidden text-sm text-slate-500 sm:block">
           {provider.email} · @{provider.username}
         </p>
       </div>
@@ -379,8 +395,9 @@ export default function SettingsPage() {
         </p>
       )}
 
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 2xl:grid-cols-2">
       <BusinessProfileForm
-        key={`${provider.id}-${provider.username}-${provider.email}-${provider.business_name}-${provider.currency}-${provider.timezone}`}
+        key={`${provider.id}-${provider.username}-${provider.email}-${provider.business_name}-${provider.maps_url}-${provider.currency}-${provider.timezone}`}
         provider={provider}
         token={token}
         onSaved={setMessage}
@@ -556,76 +573,13 @@ export default function SettingsPage() {
           <button
             type="submit"
             disabled={pending}
-            className="w-full rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
+            className="w-full rounded-full bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
           >
             Save booking rules
           </button>
         </form>
       )}
-
-      <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900">
-              Platform status &amp; maintenance
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              {apiInfo
-                ? `${apiInfo.name} v${apiInfo.version} (${apiInfo.status})`
-                : "API status unavailable"}
-              {health ? ` · Database: ${health.database}` : ""}
-            </p>
-          </div>
-          <span
-            className={`rounded-full px-3 py-1 text-xs font-semibold ${
-              health?.status === "healthy"
-                ? "bg-emerald-50 text-emerald-700"
-                : "bg-slate-100 text-slate-600"
-            }`}
-          >
-            {health?.status === "healthy" ? "API Healthy" : "Checking API"}
-          </span>
-        </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (jobSecret.trim()) setConfirmExpiryOpen(true);
-          }}
-          className="flex flex-col gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-end"
-        >
-          <div className="flex-1">
-            <label className="mb-2 block text-sm font-medium text-slate-700">
-              Run pending booking expiry job (optional X-Job-Secret)
-            </label>
-            <input
-              type="password"
-              value={jobSecret}
-              onChange={(e) => setJobSecret(e.target.value)}
-              placeholder="Enter BOOKIT_JOB_SECRET to expire unpaid bookings"
-              className={fieldClass}
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={pending || !jobSecret.trim()}
-            className="w-full rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50 sm:w-auto"
-          >
-            Expire pending bookings
-          </button>
-        </form>
-      </section>
-
-      <ConfirmDialog
-        open={confirmExpiryOpen}
-        title="Run pending booking expiry job?"
-        description="This will cancel any PENDING_PAYMENT bookings whose payment window has elapsed and notify affected customers."
-        confirmLabel="Run expiry job"
-        tone="warning"
-        pending={pending}
-        onConfirm={executeExpiryJob}
-        onCancel={() => setConfirmExpiryOpen(false)}
-      />
+      </div>
     </div>
   );
 }

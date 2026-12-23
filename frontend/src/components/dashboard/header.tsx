@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Menu,
   Bell,
   CheckCheck,
   ChevronRight,
@@ -12,12 +12,9 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { formatWhen } from "@/lib/format";
+import Brand from "@/components/ui/brand";
 import { useAuth } from "@/components/dashboard/auth-provider";
 import type { Notification } from "@/types/api";
-
-interface HeaderProps {
-  onMenuClick: () => void;
-}
 
 function getInitials(name: string) {
   return name
@@ -49,7 +46,7 @@ function notificationDestination(notification: Notification): string {
   return "/dashboard/bookings";
 }
 
-export default function Header({ onMenuClick }: HeaderProps) {
+export default function Header() {
   const router = useRouter();
   const { token, provider } = useAuth();
   const [open, setOpen] = useState(false);
@@ -113,26 +110,17 @@ export default function Header({ onMenuClick }: HeaderProps) {
   }
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:h-20 sm:px-8">
-      <div className="flex items-center gap-4">
-        <button
-          type="button"
-          onClick={onMenuClick}
-          aria-label="Open navigation"
-          className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
-        >
-          <Menu size={22} />
-        </button>
-
-        <div>
-          <p className="text-sm font-semibold text-slate-900">
-            Provider Workspace
-          </p>
-          <p className="hidden text-xs text-slate-500 sm:block">
-            Manage your business and appointments
-          </p>
-        </div>
+    <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:h-16 sm:px-6 lg:px-8 2xl:px-10">
+      <div className="lg:hidden">
+        <Brand href="/dashboard" />
       </div>
+      <p className="hidden text-sm text-slate-500 lg:block">
+        {new Date().toLocaleDateString("en", {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+        })}
+      </p>
 
       <div className="flex items-center gap-3 sm:gap-5">
         <div className="relative">
@@ -151,7 +139,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
           </button>
 
           {open && (
-            <div className="absolute right-0 top-12 z-50 w-[min(380px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div className="fixed inset-x-3 top-16 z-50 sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[380px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
               <div className="flex items-center justify-between border-b border-slate-100 px-4 py-4">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900">
@@ -225,19 +213,13 @@ export default function Header({ onMenuClick }: HeaderProps) {
           )}
         </div>
 
-        <div className="flex items-center gap-3 border-l border-slate-200 pl-3 sm:pl-5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700">
-            {getInitials(provider?.business_name ?? "BookIt")}
-          </div>
-          <div className="hidden min-w-0 sm:block">
-            <p className="max-w-40 truncate text-sm font-semibold text-slate-800">
-              {provider?.business_name}
-            </p>
-            <p className="max-w-40 truncate text-xs text-slate-500">
-              @{provider?.username}
-            </p>
-          </div>
-        </div>
+        <Link
+          href="/dashboard/settings"
+          aria-label="Settings"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700 transition hover:bg-blue-200"
+        >
+          {getInitials(provider?.business_name ?? "BookIT")}
+        </Link>
       </div>
     </header>
   );

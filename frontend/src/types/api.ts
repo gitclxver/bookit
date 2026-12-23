@@ -21,6 +21,21 @@ export interface CustomerProfileHint {
   first_name?: string;
   last_name?: string;
   phone?: string | null;
+  email_verified?: boolean;
+  awaiting_verification?: boolean;
+}
+
+export interface CustomerUpdated extends CustomerProfileHint {
+  access_token: string | null;
+}
+
+export interface CustomerUpdate {
+  first_name?: string;
+  last_name?: string;
+  phone?: string | null;
+  email?: string;
+  new_password?: string;
+  current_password?: string;
 }
 
 export type DepositType = "PERCENT" | "FIXED";
@@ -40,9 +55,57 @@ export interface PublicProvider {
   username: string;
   description: string | null;
   location: string | null;
+  maps_url?: string | null;
   currency: string;
   timezone: string;
   booking_rules?: PublicBookingRules;
+}
+
+export interface ProviderCard {
+  business_name: string;
+  username: string;
+  description: string | null;
+  location: string | null;
+}
+
+export interface Admin {
+  id: number;
+  name: string;
+  email: string;
+  is_super: boolean;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface AdminUser {
+  id: number;
+  name: string;
+  username: string | null;
+  email: string | null;
+  phone: string | null;
+  email_verified: boolean;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface AdminBooking {
+  id: number;
+  provider_name: string;
+  customer_name: string;
+  service_name: string;
+  date: string;
+  start_time: string;
+  duration_minutes: number;
+  currency: string;
+  total_price: string;
+  status: string;
+  payment_status: string;
+  created_at: string;
+}
+
+export interface Page<T> {
+  items: T[];
+  total: number;
 }
 
 export interface CustomerBookingCreateInput {
@@ -51,9 +114,17 @@ export interface CustomerBookingCreateInput {
   start_time: string;
   duration_minutes?: number | null;
   notes?: string | null;
+  people?: number;
+  extra_dates?: string[];
 }
 
-export interface BookingTrack {
+export interface BookingTrack extends BookingExtras {
+  sessions?: {
+    reference: string;
+    date: string;
+    start_time: string;
+    status: string;
+  }[];
   reference: string;
   provider_name: string;
   provider_username?: string;
@@ -67,6 +138,8 @@ export interface BookingTrack {
   status: string;
   payment_status: string;
   expires_at?: string | null;
+  email_state?: "account" | "missing" | "pending" | "confirmed";
+  email_hint?: string | null;
 }
 
 export type PaymentMethodType =
@@ -118,9 +191,11 @@ export interface Provider {
   phone: string | null;
   description: string | null;
   location: string | null;
+  maps_url?: string | null;
   timezone: string;
   currency: string;
   email_verified?: boolean;
+  awaiting_verification?: boolean;
   is_active: boolean;
 }
 
@@ -128,9 +203,11 @@ export interface ProviderUpdate {
   business_name?: string;
   username?: string;
   email?: string;
+  current_password?: string;
   phone?: string | null;
   description?: string | null;
   location?: string | null;
+  maps_url?: string | null;
   timezone?: string;
   currency?: string;
 }
@@ -178,6 +255,29 @@ export interface BookingRuleOverrideInput {
   cancellation_notice_hours?: number;
 }
 
+export interface DiscountInput {
+  name: string;
+  kind: "GROUP" | "SESSIONS";
+  service_id: number | null;
+  min_quantity: number;
+  max_quantity: number;
+  percent: number;
+  is_active: boolean;
+}
+
+export interface Discount extends DiscountInput {
+  id: number;
+}
+
+export interface BookingExtras {
+  people?: number;
+  discount_name?: string | null;
+  discount_amount?: string;
+  session_number?: number;
+  session_count?: number;
+  series_reference?: string | null;
+}
+
 export interface Service {
   id: number;
   provider_id: number;
@@ -189,6 +289,7 @@ export interface Service {
   is_active: boolean;
   rule_override: BookingRuleOverride | null;
   resolved_deposit?: string | null;
+  discounts?: Discount[];
 }
 
 export interface ServiceInput {
@@ -268,7 +369,7 @@ export interface PaymentMethodInput {
   is_active?: boolean;
 }
 
-export interface Booking {
+export interface Booking extends BookingExtras {
   id: number;
   reference: string;
   provider_id: number;
@@ -285,6 +386,11 @@ export interface Booking {
   payment_status: string;
   expires_at: string | null;
   notes: string | null;
+  customer_name?: string;
+  customer_phone?: string | null;
+  amount_paid?: string;
+  provider_name?: string;
+  provider_username?: string;
 }
 
 export interface BookingCreateInput {
@@ -297,12 +403,14 @@ export interface BookingCreateInput {
   start_time: string;
   duration_minutes?: number | null;
   notes?: string | null;
+  people?: number;
+  extra_dates?: string[];
 }
 
 export interface Payment {
   id: number;
   booking_id: number;
-  payment_method_id: number;
+  payment_method_id: number | null;
   amount: string;
   currency: string;
   reference: string | null;
@@ -311,6 +419,8 @@ export interface Payment {
   provider_note: string | null;
   refunded_amount: string;
   refund_note: string | null;
+  submitted_at: string;
+  verified_at: string | null;
 }
 
 export interface Notification {

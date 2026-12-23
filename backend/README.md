@@ -169,6 +169,7 @@ The smoke test requires the dependencies in `requirements.txt` and a valid `DATA
 - `JWT_SECRET_KEY`: long random signing secret.
 - `JWT_ALGORITHM`: normally `HS256`.
 - `ACCESS_TOKEN_EXPIRE_MINUTES`: token lifetime.
+- `AUTO_VERIFY_TEST_EMAILS`: set to `true` locally so accounts on `example.com` or `.test` skip email confirmation. Leave it off in production.
 - `CORS_ORIGINS`: comma-separated allowed frontend origins.
 - `BOOKIT_JOB_SECRET`: protects the scheduled expiry endpoint.
 - `SMTP_*`: optional SMTP configuration for the email helper.
@@ -186,14 +187,22 @@ This is a feature-expanded development baseline, not a fully production-certifie
 - Refunds are recorded for bookkeeping; no money is moved automatically.
 - The expiry endpoint needs a scheduled caller in deployment.
 - Replace the in-memory request limiter with a shared Redis-backed limiter or gateway policy when running multiple instances; add monitoring, backups, secret rotation, HTTPS, security review and concurrency/load tests before accepting significant real-world traffic.
-- The current in-process API does not include staff/team member scheduling or platform-admin roles.
+- The current in-process API does not include staff/team member scheduling.
+
+### Admin area
+
+The admin page lives at `/admin` and needs a strong `JWT_SECRET_KEY`. After `alembic upgrade head`, create the first super admin (or recover one) from the backend directory:
+
+```powershell
+python -m app.create_admin
+```
 
 ## 10. Deployment notes
 
 Set the production `DATABASE_URL`, `JWT_SECRET_KEY`, `CORS_ORIGINS` and `BOOKIT_JOB_SECRET` in the hosting provider's secret/environment settings. Run `alembic upgrade head` as a release/pre-deploy step. Start with:
 
 ```bash
-uvicorn app.main:app --host 0.0.0.0 --port ${PORT}
+uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --timeout-keep-alive 75
 ```
 
 Never commit `.env`, database credentials, JWT secrets or customer payment details to Git.

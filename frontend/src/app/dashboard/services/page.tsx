@@ -14,6 +14,8 @@ import {
 import { api, ApiError } from "@/lib/api";
 import { money } from "@/lib/format";
 import { useAuth } from "@/components/dashboard/auth-provider";
+import Discounts from "@/components/dashboard/discounts";
+import BrandLoader from "@/components/ui/brand-loader";
 import ConfirmDialog from "@/components/ui/confirm-dialog";
 import Modal from "@/components/ui/modal";
 import type { DepositType, Service } from "@/types/api";
@@ -274,27 +276,25 @@ export default function ServicesPage() {
   }
 
   if (!provider || services === null) {
-    return <p className="text-sm text-slate-500">Loading services...</p>;
+    return <BrandLoader inline />;
   }
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-4 sm:space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-sm font-medium text-blue-600">
-            Manage what you offer
-          </p>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl lg:text-3xl">
             Services
           </h1>
-          <p className="mt-2 text-sm text-slate-500">
+          <p className="mt-1 hidden text-sm text-slate-500 sm:block">
             Manage the services offered by {provider.business_name}.
           </p>
         </div>
         <button
           type="button"
+          data-tour="add-service"
           onClick={openCreate}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 sm:w-auto"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 sm:w-auto"
         >
           <Plus size={18} />
           Add service
@@ -320,11 +320,11 @@ export default function ServicesPage() {
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3 min-[1800px]:grid-cols-4">
         {filtered.map((service) => (
           <div
             key={service.id}
-            className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:border-slate-300"
+            className="rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-slate-300 sm:p-5"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
@@ -416,6 +416,14 @@ export default function ServicesPage() {
           </div>
         )}
       </div>
+
+      {token && services.length > 0 && (
+        <Discounts
+          token={token}
+          services={services}
+          currency={provider.currency}
+        />
+      )}
 
       {/* Wide lively Create/Edit Service Modal */}
       <Modal
@@ -676,14 +684,14 @@ export default function ServicesPage() {
             <button
               type="button"
               onClick={() => setShowModal(false)}
-              className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+              className="rounded-full border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={pending}
-              className="rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+              className="rounded-full bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
             >
               {pending
                 ? "Saving..."

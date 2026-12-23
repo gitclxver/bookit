@@ -1,18 +1,19 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.dependencies import get_current_provider
+from app.dependencies import get_signed_in_provider
 from app.models.entities import Provider
-from app.schemas.provider import ProviderOut, ProviderUpdate
-from app.security import create_action_token
+from app.schemas.provider import ProviderCard, ProviderOut, ProviderPage, ProviderUpdate
+from app.security import create_action_token, verify_password
+from app.rate_limit import check_email_allowed
 from app.services.email import send_verification_email
 
 router = APIRouter(tags=["Providers"])
 
 
 @router.get("/providers/me", response_model=ProviderOut)
-def get_my_profile(provider: Provider = Depends(get_current_provider)):
+def get_my_profile(provider: Provider = Depends(get_signed_in_provider)):
     return provider
 
 
@@ -21,9 +22,13 @@ def update_my_profile(
     payload: ProviderUpdate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    provider: Provider = Depends(get_current_provider),
+    provider: Provider = Depends(get_signed_in_provider),
 ):
     updates = payload.model_dump(exclude_unset=True)
+    current_password = updates.pop("current_password", None) or ""
+
+    if provider.awaiting_verification and set(updates) - {"email"}:
+        raise HTTPException(403, "Confirm your email address to continue.")
 
     if "username" in updates and updates["username"] is not None:
         new_username = updates["username"]
@@ -48,6 +53,9 @@ def update_my_profile(
             )
             if taken_email:
                 raise HTTPException(409, "An account with this email already exists.")
+            if not provider.awaiting_verification and not verify_password(current_password, provider.password_hash):
+                raise HTTPException(400, "Your current password is incorrect.")
+            check_email_allowed(f"change-{provider.id}", "provider")
             email_changed = True
 
     if "currency" in updates and updates["currency"] is not None:
@@ -79,6 +87,22 @@ def update_my_profile(
         )
 
     return provider
+
+
+@router.get("/public/providers", response_model=ProviderPage)
+def list_public_providers(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+):
+    query = select(Provider).where(Provider.is_active.is_(True))
+    total = db.scalar(select(func.count()).select_from(query.subquery()))
+    items = db.scalars(
+        query.order_by(func.lower(Provider.business_name), Provider.id)
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    return {"items": items, "total": total}
 
 
 @router.get("/public/providers/{username}")
@@ -114,6 +138,7 @@ def get_public_provider(username: str, db: Session = Depends(get_db)):
         "username": provider.username,
         "description": provider.description,
         "location": provider.location,
+        "maps_url": provider.maps_url,
         "currency": provider.currency,
         "timezone": provider.timezone,
         "booking_rules": booking_rules,

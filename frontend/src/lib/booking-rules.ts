@@ -1,4 +1,5 @@
 import type {
+  Discount,
   BookingRuleOverride,
   PublicBookingRules,
   Service,
@@ -43,6 +44,40 @@ export function effectiveRuleFor(
     payment_window_minutes: src.payment_window_minutes ?? 30,
     cancellation_notice_hours: src.cancellation_notice_hours ?? 24,
   };
+}
+
+export function discountRule(discount: Discount) {
+  return `${discount.min_quantity} or more ${discount.kind === "GROUP" ? "people" : "sessions"}`;
+}
+
+export function maxQuantity(
+  service: Service | null | undefined,
+  kind: Discount["kind"],
+) {
+  return (service?.discounts ?? [])
+    .filter((item) => item.kind === kind)
+    .reduce((most, item) => Math.max(most, item.max_quantity), 1);
+}
+
+export function bestDiscount(
+  service: Service | null | undefined,
+  people: number,
+  sessions: number,
+): Discount | null {
+  return (service?.discounts ?? [])
+    .filter(
+      (item) =>
+        (item.kind === "GROUP" ? people : sessions) >= item.min_quantity,
+    )
+    .reduce<Discount | null>(
+      (best, item) => (best && best.percent >= item.percent ? best : item),
+      null,
+    );
+}
+
+export function applyDiscount(price: number, percent: number) {
+  const off = Math.round(price * percent) / 100;
+  return { off, total: price - off };
 }
 
 export function computeDeposit(price: number, rule: EffectiveRule): number {

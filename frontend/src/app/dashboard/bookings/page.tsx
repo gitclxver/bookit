@@ -2,14 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Ban,
+  Banknote,
   CalendarClock,
   CalendarDays,
   CalendarPlus,
   Check,
-  Clock,
+  ChevronDown,
   CreditCard,
   Plus,
   Search,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import {
+  bookingExtras,
   bookingStatusClass,
   clock,
   endTime,
@@ -27,6 +29,9 @@ import {
   todayInputValue,
 } from "@/lib/format";
 import { useAuth } from "@/components/dashboard/auth-provider";
+import { DEMO_BOOKING_ID, useTour } from "@/components/dashboard/tour";
+import { SpamNote } from "@/components/ui/auth-layout";
+import BrandLoader from "@/components/ui/brand-loader";
 import ConfirmDialog, { type ConfirmTone } from "@/components/ui/confirm-dialog";
 import CopyButton from "@/components/ui/copy-button";
 import Modal from "@/components/ui/modal";
@@ -35,14 +40,38 @@ import type { Booking, Service } from "@/types/api";
 const fieldClass =
   "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
 
-const STATUSES = [
-  "PENDING_PAYMENT",
-  "PENDING_CONFIRMATION",
-  "CONFIRMED",
-  "COMPLETED",
-  "CANCELLED",
-  "REJECTED",
+type Filter = "upcoming" | "confirm" | "past" | "all";
+
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: "upcoming", label: "Upcoming" },
+  { id: "confirm", label: "To confirm" },
+  { id: "past", label: "Past" },
+  { id: "all", label: "All" },
 ];
+
+const SHORT_STATUS: Record<string, string> = {
+  PENDING_PAYMENT: "Awaiting deposit",
+  PENDING_CONFIRMATION: "To confirm",
+  CONFIRMED: "Confirmed",
+  COMPLETED: "Done",
+  CANCELLED: "Cancelled",
+  REJECTED: "Rejected",
+};
+
+const PRIMARY_ACTION =
+  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60";
+const SMALL_ACTION =
+  "inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50";
+const DANGER_ACTION =
+  "inline-flex items-center gap-1.5 rounded-full bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700 transition hover:bg-red-100";
+
+const balanceOf = (booking: Booking) =>
+  ["CANCELLED", "REJECTED"].includes(booking.status)
+    ? 0
+    : Math.max(
+        0,
+        Number(booking.total_price) - Number(booking.amount_paid ?? 0),
+      );
 
 type ConfirmState = {
   title: string;
@@ -60,8 +89,14 @@ export default function BookingsPage() {
   const [bookings, setBookings] = useState<Booking[] | null>(null);
   const [services, setServices] = useState<Service[]>([]);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL");
+  const params = useSearchParams();
+  const linkedRef = params.get("ref") ?? "";
+  const { withDemo } = useTour();
+  const [search, setSearch] = useState(linkedRef);
+  const [filter, setFilter] = useState<Filter>(
+    linkedRef ? "all" : params.get("show") === "confirm" ? "confirm" : "upcoming",
+  );
+  const [expandedId, setExpandedId] = useState<number | null>(null);
 
   const [showCreate, setShowCreate] = useState(false);
   const [createPending, setCreatePending] = useState(false);
@@ -74,6 +109,12 @@ export default function BookingsPage() {
   const [rescheduleTime, setRescheduleTime] = useState("09:00");
   const [reschedulePending, setReschedulePending] = useState(false);
   const [rescheduleError, setRescheduleError] = useState("");
+
+  const [cashTarget, setCashTarget] = useState<Booking | null>(null);
+  const [cashAmount, setCashAmount] = useState("");
+  const [cashNote, setCashNote] = useState("");
+  const [cashPending, setCashPending] = useState(false);
+  const [cashError, setCashError] = useState("");
 
   const [confirmState, setConfirmState] = useState<ConfirmState>(null);
   const [confirmPending, setConfirmPending] = useState(false);
@@ -127,22 +168,33 @@ export default function BookingsPage() {
   );
 
   const filtered = useMemo(() => {
-    const term = search.toLowerCase();
-    return (bookings ?? [])
+    const term = search.trim().toLowerCase();
+    const today = todayInputValue();
+    const isOver = (b: Booking) =>
+      b.date < today ||
+      ["COMPLETED", "CANCELLED", "REJECTED"].includes(b.status);
+    return withDemo(bookings ?? [])
       .filter((booking) => {
         const matchesSearch =
           booking.reference.toLowerCase().includes(term) ||
           booking.service_name.toLowerCase().includes(term) ||
-          String(booking.customer_id).includes(term) ||
+          (booking.customer_name ?? "").toLowerCase().includes(term) ||
           (booking.notes ?? "").toLowerCase().includes(term);
-        const matchesStatus =
-          statusFilter === "ALL" || booking.status === statusFilter;
-        return matchesSearch && matchesStatus;
+        const matchesFilter =
+          filter === "all" ||
+          (filter === "confirm"
+            ? booking.status === "PENDING_CONFIRMATION" &&
+              !booking.series_reference
+            : isOver(booking) === (filter === "past"));
+        return matchesSearch && matchesFilter;
       })
-      .sort((a, b) =>
-        `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`),
-      );
-  }, [bookings, search, statusFilter]);
+      .sort((a, b) => {
+        const order = `${a.date} ${a.start_time}`.localeCompare(
+          `${b.date} ${b.start_time}`,
+        );
+        return filter === "past" || filter === "all" ? -order : order;
+      });
+  }, [bookings, search, filter, withDemo]);
 
   function openCreateModal() {
     setFirstName("");
@@ -165,6 +217,41 @@ export default function BookingsPage() {
     setRescheduleError("");
   }
 
+  function openCashModal(booking: Booking) {
+    setCashTarget(booking);
+    setCashAmount(balanceOf(booking).toFixed(2));
+    setCashNote("");
+    setCashError("");
+  }
+
+  async function handleCash(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token || !cashTarget) return;
+    setCashPending(true);
+    setCashError("");
+    try {
+      await api.recordCash(
+        token,
+        cashTarget.id,
+        Number(cashAmount),
+        cashNote.trim(),
+      );
+      setCashTarget(null);
+    } catch (caught) {
+      setCashError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Could not record the cash payment.",
+      );
+      return;
+    } finally {
+      setCashPending(false);
+    }
+    await load().catch(() =>
+      setError("Cash recorded. Refresh the page to see it."),
+    );
+  }
+
   async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!provider || !selectedService) return;
@@ -185,6 +272,7 @@ export default function BookingsPage() {
           notes: notes.trim() || null,
         },
         crypto.randomUUID(),
+        token ?? undefined,
       );
       await load();
       setShowCreate(false);
@@ -252,13 +340,13 @@ export default function BookingsPage() {
     const config = {
       CONFIRMED: {
         title: `Confirm booking ${booking.reference}?`,
-        description: `Confirm ${booking.service_name} on ${booking.date} at ${clock(booking.start_time)}. This updates the booking status and notifies the customer.`,
+        description: `Confirm ${booking.service_name} on ${booking.date} at ${clock(booking.start_time)}. This updates the booking status and notifies the customer.${(booking.session_count ?? 1) > 1 ? ` All ${booking.session_count} sessions are confirmed together.` : ""}`,
         confirmLabel: "Confirm booking",
         tone: "success" as ConfirmTone,
       },
       REJECTED: {
         title: `Reject booking ${booking.reference}?`,
-        description: `Rejecting frees the slot for ${booking.service_name} on ${booking.date} and notifies the customer.`,
+        description: `Rejecting frees the slot for ${booking.service_name} on ${booking.date} and notifies the customer.${(booking.session_count ?? 1) > 1 ? ` All ${booking.session_count} sessions are rejected together.` : ""}`,
         confirmLabel: "Reject booking",
         tone: "danger" as ConfirmTone,
       },
@@ -283,7 +371,13 @@ export default function BookingsPage() {
     if (!token) return;
     setConfirmState({
       title: `Cancel booking ${booking.reference}?`,
-      description: `Cancelling frees the ${booking.date} ${clock(booking.start_time)} slot and notifies the customer.`,
+      description: `Cancelling frees the ${booking.date} ${clock(booking.start_time)} slot and notifies the customer.${
+        (booking.session_count ?? 1) < 2
+          ? ""
+          : booking.series_reference
+            ? " Only this session is cancelled, and the price stays the same."
+            : " This is the first session, so the rest are cancelled too."
+      }`,
       confirmLabel: "Cancel booking",
       tone: "danger",
       inputLabel: "Cancellation reason (optional)",
@@ -315,30 +409,24 @@ export default function BookingsPage() {
   }
 
   if (!provider || !token || bookings === null) {
-    return <p className="text-sm text-slate-500">Loading bookings...</p>;
+    return <BrandLoader inline />;
   }
 
+  const now = new Date();
+
   return (
-    <div className="space-y-7">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <p className="text-sm font-medium text-blue-600">
-            Manage appointments
-          </p>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
-            Bookings
-          </h1>
-          <p className="mt-2 text-sm text-slate-500">
-            Manage bookings for {provider.business_name}.
-          </p>
-        </div>
+    <div className="space-y-4 sm:space-y-6">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl lg:text-3xl">
+          Bookings
+        </h1>
         <button
           type="button"
           onClick={openCreateModal}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 sm:w-auto"
+          className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 sm:px-5"
         >
-          <Plus size={18} />
-          Create booking
+          <Plus size={17} />
+          New booking
         </button>
       </div>
 
@@ -348,370 +436,306 @@ export default function BookingsPage() {
         </p>
       )}
 
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <div className="relative flex-1">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex gap-1 rounded-full border border-slate-200 bg-white p-1 text-[13px] font-semibold sm:w-fit sm:text-sm">
+          {FILTERS.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={filter === id}
+              onClick={() => setFilter(id)}
+              className={`flex-1 whitespace-nowrap rounded-full px-2 py-2 transition sm:px-4 ${filter === id ? "bg-blue-600 text-white" : "text-slate-600 hover:text-slate-900"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="relative lg:w-72">
           <Search
-            size={18}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+            size={17}
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
           />
           <input
+            type="search"
+            aria-label="Search bookings"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search reference, service, customer id, or notes..."
-            className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm outline-none focus:border-blue-500"
+            placeholder="Name, service or reference"
+            className="w-full rounded-full border border-slate-200 bg-white py-2.5 pl-11 pr-4 text-sm outline-none focus:border-blue-500"
           />
         </div>
-        <select
-          value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value)}
-          className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500"
-        >
-          <option value="ALL">All statuses</option>
-          {STATUSES.map((status) => (
-            <option key={status} value={status}>
-              {titleCase(status)}
-            </option>
-          ))}
-        </select>
       </div>
 
-      {/* Mobile card list */}
-      <div className="space-y-4 md:hidden">
-        {filtered.map((booking) => (
-          <div
-            key={booking.id}
-            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs font-bold text-slate-900">
-                    {booking.reference}
+      <ul className="grid grid-cols-1 items-start gap-2.5 2xl:grid-cols-2 2xl:gap-4">
+        {filtered.map((booking) => {
+          const demo = booking.id === DEMO_BOOKING_ID;
+          const expanded = expandedId === booking.id;
+          const date = new Date(`${booking.date}T12:00:00`);
+          const ended =
+            new Date(`${booking.date}T${booking.start_time}`).getTime() +
+              booking.duration_minutes * 60_000 <=
+            now.getTime();
+          const open = [
+            "PENDING_PAYMENT",
+            "PENDING_CONFIRMATION",
+            "CONFIRMED",
+          ].includes(booking.status);
+          return (
+            <li
+              key={booking.id}
+              data-tour={demo ? "demo-booking" : undefined}
+              className="rounded-2xl border border-slate-200 bg-white"
+            >
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-3 p-3 sm:flex-nowrap sm:p-4">
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  onClick={() => setExpandedId(expanded ? null : booking.id)}
+                  className="flex min-w-0 flex-1 basis-full items-center gap-3 text-left sm:basis-auto sm:gap-4"
+                >
+                  <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+                    <span className="text-[11px] leading-none">
+                      {date.toLocaleDateString("en", { month: "short" })}
+                    </span>
+                    <strong className="mt-1 text-lg leading-none">
+                      {date.getDate()}
+                    </strong>
                   </span>
-                  <CopyButton value={booking.reference} />
-                </div>
-                <p className="mt-1.5 text-base font-bold text-slate-900">
-                  {booking.service_name}
-                </p>
-                <p className="text-xs text-slate-400">
-                  Customer #{booking.customer_id} · {booking.duration_minutes}{" "}
-                  min
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-sm font-bold text-slate-900">
-                  {money(booking.total_price, booking.currency)}
-                </p>
-                {Number(booking.deposit_required) > 0 && (
-                  <p className="text-[11px] text-slate-400">
-                    Dep {money(booking.deposit_required, booking.currency)}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-              <span className="inline-flex items-center gap-1">
-                <CalendarDays size={13} className="text-slate-400" />
-                {booking.date}
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <Clock size={13} className="text-slate-400" />
-                {clock(booking.start_time)} –{" "}
-                {endTime(booking.start_time, booking.duration_minutes)}
-              </span>
-            </div>
-
-            <div className="mt-3 flex flex-wrap gap-2">
-              <span
-                className={`rounded-full px-2.5 py-1 text-xs font-medium ${bookingStatusClass(booking.status)}`}
-              >
-                {titleCase(booking.status)}
-              </span>
-              <span
-                className={`rounded-full px-2.5 py-1 text-xs font-medium ${paymentStatusClass(booking.payment_status)}`}
-              >
-                {titleCase(booking.payment_status)}
-              </span>
-            </div>
-
-            {booking.expires_at && booking.status === "PENDING_PAYMENT" && (
-              <p className="mt-2 text-xs font-medium text-amber-700">
-                Deposit deadline: {formatWhen(booking.expires_at)}
-              </p>
-            )}
-
-            {booking.notes && (
-              <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                {booking.notes}
-              </p>
-            )}
-
-            <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
-              {(booking.status === "PENDING_PAYMENT" ||
-                booking.status === "PENDING_CONFIRMATION") && (
-                <Link
-                  href={`/book/checkout/${encodeURIComponent(booking.reference)}`}
-                  className="inline-flex items-center gap-1 rounded-xl bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700"
-                >
-                  <CreditCard size={14} />
-                  Checkout
-                </Link>
-              )}
-              {booking.status === "PENDING_CONFIRMATION" && (
-                <button
-                  type="button"
-                  onClick={() => promptStatusChange(booking, "CONFIRMED")}
-                  className="inline-flex items-center gap-1 rounded-xl bg-green-50 px-3 py-2 text-xs font-semibold text-green-700"
-                >
-                  <Check size={14} />
-                  Confirm
+                  <span className="min-w-0 flex-1">
+                    <strong className="block truncate text-sm text-slate-900 sm:text-base">
+                      {booking.customer_name ?? `Customer ${booking.customer_id}`}
+                    </strong>
+                    <span className="block truncate text-xs text-slate-500 sm:text-sm">
+                      {clock(booking.start_time)} to{" "}
+                      {endTime(booking.start_time, booking.duration_minutes)} ·{" "}
+                      {booking.service_name}
+                    </span>
+                    {bookingExtras(booking) && (
+                      <span className="mt-0.5 block text-xs font-medium text-blue-700">
+                        {bookingExtras(booking)}
+                      </span>
+                    )}
+                    <span
+                      className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium sm:hidden ${bookingStatusClass(booking.status)}`}
+                    >
+                      {demo ? "Example" : SHORT_STATUS[booking.status]}
+                    </span>
+                  </span>
+                  <span
+                    className={`hidden shrink-0 rounded-full px-2.5 py-1 text-xs font-medium sm:inline ${bookingStatusClass(booking.status)}`}
+                  >
+                    {demo ? "Example" : SHORT_STATUS[booking.status]}
+                  </span>
+                  <ChevronDown
+                    size={18}
+                    className={`shrink-0 text-slate-400 transition ${expanded ? "rotate-180" : ""}`}
+                  />
                 </button>
-              )}
-              {(booking.status === "PENDING_PAYMENT" ||
-                booking.status === "PENDING_CONFIRMATION") && (
-                <button
-                  type="button"
-                  onClick={() => promptStatusChange(booking, "REJECTED")}
-                  className="inline-flex items-center gap-1 rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700"
-                >
-                  <X size={14} />
-                  Reject
-                </button>
-              )}
-              {booking.status === "CONFIRMED" && (
-                <button
-                  type="button"
-                  onClick={() => promptStatusChange(booking, "COMPLETED")}
-                  className="rounded-xl bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700"
-                >
-                  Complete
-                </button>
-              )}
-              {(booking.status === "PENDING_CONFIRMATION" ||
-                booking.status === "CONFIRMED") && (
-                <button
-                  type="button"
-                  onClick={() => openRescheduleModal(booking)}
-                  className="rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700"
-                >
-                  Reschedule
-                </button>
-              )}
-              {booking.status !== "CANCELLED" &&
-                booking.status !== "REJECTED" &&
-                booking.status !== "COMPLETED" && (
+                {booking.status === "PENDING_CONFIRMATION" &&
+                  booking.payment_status === "AWAITING_VERIFICATION" && (
+                    <Link
+                      href="/dashboard/payments"
+                      className={`${PRIMARY_ACTION} w-full sm:w-auto`}
+                    >
+                      <CreditCard size={16} />
+                      Check payment
+                    </Link>
+                  )}
+                {booking.status === "PENDING_CONFIRMATION" &&
+                  booking.payment_status !== "AWAITING_VERIFICATION" && (
                   <button
                     type="button"
-                    onClick={() => promptCancelBooking(booking)}
-                    className="inline-flex items-center gap-1 rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-700"
+                    disabled={demo}
+                    onClick={() => promptStatusChange(booking, "CONFIRMED")}
+                    className={`${PRIMARY_ACTION} w-full sm:w-auto`}
                   >
-                    <Ban size={14} />
-                    Cancel
+                    <Check size={16} />
+                    Confirm
                   </button>
                 )}
-              <a
-                href={api.bookingCalendarUrl(booking.reference)}
-                download={`${booking.reference}.ics`}
-                className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700"
-              >
-                <CalendarPlus size={14} />
-                .ics
-              </a>
-            </div>
-          </div>
-        ))}
-        {filtered.length === 0 && (
-          <div className="rounded-2xl border border-slate-200 bg-white px-5 py-12 text-center text-sm text-slate-500">
-            No bookings match your search.
-          </div>
-        )}
-      </div>
-
-      {/* Desktop table */}
-      <div className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:block">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1060px] text-left">
-            <thead>
-              <tr className="border-b border-slate-100 bg-slate-50/70 text-xs uppercase tracking-wide text-slate-400">
-                <th className="px-5 py-4 font-medium">Booking</th>
-                <th className="px-5 py-4 font-medium">Service</th>
-                <th className="px-5 py-4 font-medium">Appointment</th>
-                <th className="px-5 py-4 font-medium">Price</th>
-                <th className="px-5 py-4 font-medium">Status</th>
-                <th className="px-5 py-4 font-medium">Payment</th>
-                <th className="px-5 py-4 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((booking) => (
-                <tr
-                  key={booking.id}
-                  className="border-b border-slate-100 align-top last:border-0"
-                >
-                  <td className="px-5 py-4">
-                    <div className="flex items-center gap-2">
-                      <p className="font-mono text-sm font-semibold text-slate-800">
-                        {booking.reference}
-                      </p>
-                      <CopyButton value={booking.reference} />
-                    </div>
-                    <p className="mt-1 text-xs text-slate-400">
-                      Customer #{booking.customer_id}
-                    </p>
-                    {booking.notes && (
-                      <p className="mt-2 max-w-48 text-xs text-slate-500">
-                        {booking.notes}
-                      </p>
-                    )}
-                  </td>
-                  <td className="px-5 py-4">
-                    <p className="text-sm text-slate-700">
-                      {booking.service_name}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-400">
-                      {booking.duration_minutes} minutes
-                    </p>
-                  </td>
-                  <td className="px-5 py-4">
-                    <div className="flex items-center gap-2 text-sm text-slate-700">
-                      <CalendarDays size={15} className="text-slate-400" />
-                      {booking.date}
-                    </div>
-                    <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
-                      <Clock size={14} />
-                      {clock(booking.start_time)} –{" "}
-                      {endTime(booking.start_time, booking.duration_minutes)}
-                    </div>
-                  </td>
-                  <td className="px-5 py-4 text-sm font-semibold text-slate-800">
-                    {money(booking.total_price, booking.currency)}
-                    {Number(booking.deposit_required) > 0 && (
-                      <p className="mt-1 text-xs font-medium text-slate-400">
-                        Deposit{" "}
-                        {money(booking.deposit_required, booking.currency)}
-                      </p>
-                    )}
-                  </td>
-                  <td className="px-5 py-4">
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${bookingStatusClass(booking.status)}`}
+                {booking.status === "CONFIRMED" &&
+                  ended && (
+                    <button
+                      type="button"
+                      onClick={() => promptStatusChange(booking, "COMPLETED")}
+                      className={`${PRIMARY_ACTION} w-full sm:w-auto`}
                     >
-                      {titleCase(booking.status)}
-                    </span>
+                      <Check size={16} />
+                      Mark done
+                    </button>
+                  )}
+              </div>
+
+              {expanded && (
+                <div className="border-t border-slate-100 p-4">
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm lg:grid-cols-4">
+                    <div>
+                      <dt className="text-xs text-slate-500">Status</dt>
+                      <dd className="font-semibold text-slate-900">
+                        {titleCase(booking.status)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-500">Total</dt>
+                      <dd className="font-semibold text-slate-900">
+                        {booking.series_reference
+                          ? `Included in ${booking.series_reference}`
+                          : money(booking.total_price, booking.currency)}
+                        {booking.discount_name && (
+                          <span className="block text-xs font-normal text-emerald-700">
+                            {booking.discount_name}, saves{" "}
+                            {money(booking.discount_amount ?? 0, booking.currency)}
+                          </span>
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-500">Payment</dt>
+                      <dd>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${paymentStatusClass(booking.payment_status)}`}
+                        >
+                          {titleCase(booking.payment_status)}
+                        </span>
+                        {Number(booking.amount_paid) > 0 && (
+                          <span className="mt-1 block text-xs text-slate-600">
+                            {money(booking.amount_paid ?? 0, booking.currency)}{" "}
+                            received
+                          </span>
+                        )}
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-xs text-slate-500">Reference</dt>
+                      <dd className="flex flex-wrap items-center gap-1.5 break-all font-mono text-xs font-semibold text-slate-900">
+                        {booking.reference}
+                        {!demo && <CopyButton value={booking.reference} />}
+                      </dd>
+                    </div>
+                    {booking.customer_phone && (
+                      <div>
+                        <dt className="text-xs text-slate-500">Phone</dt>
+                        <dd>
+                          <a
+                            href={`tel:${booking.customer_phone.replace(/[^+\d]/g, "")}`}
+                            className="font-semibold text-blue-600"
+                          >
+                            {booking.customer_phone}
+                          </a>
+                        </dd>
+                      </div>
+                    )}
+                    {Number(booking.deposit_required) > 0 && (
+                      <div>
+                        <dt className="text-xs text-slate-500">Deposit</dt>
+                        <dd className="font-semibold text-slate-900">
+                          {money(booking.deposit_required, booking.currency)}
+                        </dd>
+                      </div>
+                    )}
                     {booking.expires_at &&
                       booking.status === "PENDING_PAYMENT" && (
-                        <p className="mt-1.5 text-[11px] font-medium text-amber-700">
-                          Due {formatWhen(booking.expires_at)}
-                        </p>
+                        <div>
+                          <dt className="text-xs text-slate-500">Pay by</dt>
+                          <dd className="font-semibold text-amber-700">
+                            {formatWhen(booking.expires_at)}
+                          </dd>
+                        </div>
                       )}
-                  </td>
-                  <td className="px-5 py-4">
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${paymentStatusClass(booking.payment_status)}`}
-                    >
-                      {titleCase(booking.payment_status)}
-                    </span>
-                  </td>
-                  <td className="px-5 py-4">
-                    <div className="flex flex-wrap gap-2">
-                      {(booking.status === "PENDING_PAYMENT" ||
-                        booking.status === "PENDING_CONFIRMATION") && (
-                        <Link
-                          href={`/book/checkout/${encodeURIComponent(booking.reference)}`}
-                          title="Open customer checkout page"
-                          className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
-                        >
-                          <CreditCard size={14} />
-                          Checkout
-                        </Link>
-                      )}
-                      {booking.status === "PENDING_CONFIRMATION" && (
+                  </dl>
+                  {booking.notes && (
+                    <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                      {booking.notes}
+                    </p>
+                  )}
+                  {!demo && (
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {balanceOf(booking) > 0 && (
                         <button
                           type="button"
-                          title="Confirm booking"
-                          onClick={() =>
-                            promptStatusChange(booking, "CONFIRMED")
-                          }
-                          className="rounded-lg bg-green-50 p-2 text-green-700 transition hover:bg-green-100"
+                          onClick={() => openCashModal(booking)}
+                          className={SMALL_ACTION}
                         >
-                          <Check size={16} />
+                          <Banknote size={15} />
+                          Record cash
                         </button>
                       )}
-                      {(booking.status === "PENDING_PAYMENT" ||
-                        booking.status === "PENDING_CONFIRMATION") && (
-                        <button
-                          type="button"
-                          title="Reject booking"
-                          onClick={() =>
-                            promptStatusChange(booking, "REJECTED")
-                          }
-                          className="rounded-lg bg-red-50 p-2 text-red-700 transition hover:bg-red-100"
-                        >
-                          <X size={16} />
-                        </button>
-                      )}
-                      {booking.status === "CONFIRMED" && (
-                        <button
-                          type="button"
-                          title="Mark completed"
-                          onClick={() =>
-                            promptStatusChange(booking, "COMPLETED")
-                          }
-                          className="rounded-lg bg-blue-50 px-2.5 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
-                        >
-                          Complete
-                        </button>
-                      )}
-                      {booking.status !== "CANCELLED" &&
-                        booking.status !== "REJECTED" &&
-                        booking.status !== "COMPLETED" && (
-                          <button
-                            type="button"
-                            title="Cancel booking"
-                            onClick={() => promptCancelBooking(booking)}
-                            className="rounded-lg bg-red-50 p-2 text-red-700 transition hover:bg-red-100"
-                          >
-                            <Ban size={16} />
-                          </button>
-                        )}
                       {(booking.status === "PENDING_CONFIRMATION" ||
                         booking.status === "CONFIRMED") && (
                         <button
                           type="button"
                           onClick={() => openRescheduleModal(booking)}
-                          className="rounded-lg bg-slate-100 px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-200"
+                          className={SMALL_ACTION}
                         >
+                          <CalendarClock size={15} />
                           Reschedule
                         </button>
+                      )}
+                      {booking.status === "CONFIRMED" &&
+                        !ended && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              promptStatusChange(booking, "COMPLETED")
+                            }
+                            className={SMALL_ACTION}
+                          >
+                            <Check size={15} />
+                            Mark done
+                          </button>
+                        )}
+                      {(booking.status === "PENDING_PAYMENT" ||
+                        booking.status === "PENDING_CONFIRMATION") && (
+                        <Link
+                          href={`/book/checkout/${encodeURIComponent(booking.reference)}`}
+                          className={SMALL_ACTION}
+                        >
+                          <CreditCard size={15} />
+                          Customer checkout
+                        </Link>
                       )}
                       <a
                         href={api.bookingCalendarUrl(booking.reference)}
                         download={`${booking.reference}.ics`}
-                        title="Download calendar invite (.ics)"
-                        className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-200"
+                        className={SMALL_ACTION}
                       >
-                        <CalendarPlus size={14} />
-                        .ics
+                        <CalendarPlus size={15} />
+                        Add to calendar
                       </a>
+                      {(booking.status === "PENDING_PAYMENT" ||
+                        booking.status === "PENDING_CONFIRMATION") && (
+                        <button
+                          type="button"
+                          onClick={() => promptStatusChange(booking, "REJECTED")}
+                          className={DANGER_ACTION}
+                        >
+                          <X size={15} />
+                          Reject
+                        </button>
+                      )}
+                      {open && (
+                        <button
+                          type="button"
+                          onClick={() => promptCancelBooking(booking)}
+                          className={DANGER_ACTION}
+                        >
+                          <Ban size={15} />
+                          Cancel
+                        </button>
+                      )}
                     </div>
-                  </td>
-                </tr>
-              ))}
-              {filtered.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={7}
-                    className="px-5 py-14 text-center text-sm text-slate-500"
-                  >
-                    No bookings match your search.
-                  </td>
-                </tr>
+                  )}
+                </div>
               )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+            </li>
+          );
+        })}
+        {filtered.length === 0 && (
+          <li className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-12 text-center text-sm text-slate-500">
+            {search ? "No bookings match your search." : "Nothing here yet."}
+          </li>
+        )}
+      </ul>
 
       {/* Wide lively Create Booking Modal */}
       <Modal
@@ -759,6 +783,9 @@ export default function BookingsPage() {
                 placeholder="alex@example.com"
                 className={fieldClass}
               />
+              <SpamNote>
+                Ask them to check their spam folder for our emails.
+              </SpamNote>
             </div>
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
@@ -940,6 +967,79 @@ export default function BookingsPage() {
             </button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={cashTarget !== null}
+        onClose={() => setCashTarget(null)}
+        title="Record cash"
+        subtitle={
+          cashTarget
+            ? `${cashTarget.customer_name ?? cashTarget.reference}, ${cashTarget.service_name}`
+            : ""
+        }
+        icon={Banknote}
+        size="md"
+      >
+        {cashTarget && (
+          <form onSubmit={handleCash} className="space-y-4">
+            <div>
+              <label
+                htmlFor="cash-amount"
+                className="mb-1.5 block text-sm font-medium text-slate-700"
+              >
+                Amount received ({cashTarget.currency})
+              </label>
+              <input
+                id="cash-amount"
+                type="number"
+                inputMode="decimal"
+                required
+                min="0.01"
+                step="0.01"
+                max={balanceOf(cashTarget).toFixed(2)}
+                value={cashAmount}
+                onChange={(e) => setCashAmount(e.target.value)}
+                className={fieldClass}
+              />
+              <p className="mt-1.5 text-xs text-slate-500">
+                {money(balanceOf(cashTarget), cashTarget.currency)} left to pay
+                of {money(cashTarget.total_price, cashTarget.currency)}.
+              </p>
+            </div>
+            <div>
+              <label
+                htmlFor="cash-note"
+                className="mb-1.5 block text-sm font-medium text-slate-700"
+              >
+                Note (optional)
+              </label>
+              <input
+                id="cash-note"
+                maxLength={500}
+                value={cashNote}
+                onChange={(e) => setCashNote(e.target.value)}
+                placeholder="e.g. Receipt 104"
+                className={fieldClass}
+              />
+            </div>
+            {cashError && (
+              <p
+                role="alert"
+                className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700"
+              >
+                {cashError}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={cashPending}
+              className={`${PRIMARY_ACTION} w-full py-3`}
+            >
+              {cashPending ? "Saving..." : "Record cash"}
+            </button>
+          </form>
+        )}
       </Modal>
 
       <ConfirmDialog

@@ -1,31 +1,46 @@
 "use client";
 
 import {
+  Fragment,
   useMemo,
   useState,
   useEffect,
   useRef,
   useSyncExternalStore,
+  type Dispatch,
+  type FormEvent,
+  type PointerEvent,
   type ReactNode,
+  type SetStateAction,
 } from "react";
 import Link from "next/link";
 import { GeistSans } from "geist/font/sans";
+import Image from "next/image";
+import Brand from "@/components/ui/brand";
+import { useCustomerToken, useProviderToken } from "@/lib/customer-session";
 import { warmUpBackend } from "@/lib/server-warmup";
 import {
   ArrowRight,
   Bell,
+  Building2,
   CalendarCheck,
   CalendarDays,
+  Camera,
   Check,
   ChevronLeft,
   ChevronRight,
   Clock3,
   CreditCard,
+  GraduationCap,
   Menu,
   Phone,
+  Scissors,
   Search,
   ShieldCheck,
+  Smartphone,
+  Sparkles,
   X,
+  type LucideIcon,
 } from "lucide-react";
 
 type Service = {
@@ -88,17 +103,17 @@ const TIMES = [
 ];
 const NAV = [
   ["How it works", "#how-it-works"],
-  ["For providers", "#for-providers"],
   ["Find a service", "#booking"],
+  ["For providers", "#for-providers"],
 ];
 
-const EYEBROW = "text-xs font-bold uppercase tracking-[.18em] text-[#3978f6]";
+const EYEBROW = "text-xs font-bold uppercase tracking-[.18em] text-[#6D45D9]";
 const H2 =
-  "mt-4 text-3xl font-semibold tracking-[-.055em] text-[#101828] sm:text-5xl";
+  "mt-4 text-balance text-3xl font-semibold leading-[1.1] tracking-[-.055em] text-[#1E1248] sm:text-4xl lg:text-5xl";
 const INPUT =
-  "mt-2 h-12 w-full rounded-xl border border-[#dfe5ee] px-4 text-sm outline-none transition placeholder:text-[#a0a8b5] focus:border-[#3978f6] focus:ring-4 focus:ring-[#3978f6]/10";
+  "mt-2 h-12 w-full rounded-xl border border-[#E4DBFB] px-4 text-base font-normal outline-none transition sm:text-sm placeholder:text-[#787191] focus:border-[#6D45D9] focus:ring-4 focus:ring-[#6D45D9]/10";
 const CARD_HOVER =
-  "transition duration-300 hover:-translate-y-1 hover:border-[#d6e3fb] hover:shadow-[0_16px_45px_rgba(16,24,40,.06)]";
+  "transition duration-300 hover:-translate-y-1 hover:border-[#C9BBF5] hover:shadow-[0_16px_45px_rgba(30,18,72,.06)]";
 
 const startOfToday = () => {
   const d = new Date();
@@ -107,11 +122,10 @@ const startOfToday = () => {
 };
 
 const money = (amount: number) =>
-  new Intl.NumberFormat("en-NA", {
-    style: "currency",
-    currency: "NAD",
-    maximumFractionDigits: 0,
-  }).format(amount);
+  `N$${amount.toLocaleString("en", {
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
 
 // Hydration-safe "is this the browser?" flag, so Date/localStorage never run during prerender.
 const subscribe = () => () => {};
@@ -161,9 +175,9 @@ function Reveal({
 }
 
 const SOON_STYLES = {
-  blue: "bg-[#3978f6] text-white shadow-[0_8px_20px_rgba(57,120,246,.2)] hover:bg-[#2465e8]",
-  dark: "bg-[#101828] text-white hover:bg-[#26354d]",
-  light: "bg-white text-[#101828] hover:bg-[#edf3ff]",
+  blue: "bg-[#6D45D9] text-white shadow-[0_8px_20px_rgba(109,69,217,.2)] hover:bg-[#5632B8]",
+  dark: "bg-[#1E1248] text-white hover:bg-[#6D45D9]",
+  light: "bg-white text-[#1E1248] hover:bg-[#EFE9FD]",
 };
 
 function ActionLink({
@@ -184,8 +198,9 @@ function ActionLink({
     >
       {label}
       <ArrowRight
-        size={16}
-        className="transition-transform duration-300 group-hover:translate-x-1"
+        size={17}
+        strokeWidth={1.75}
+        className="transition-transform duration-300 group-hover:translate-x-0.5"
       />
     </Link>
   );
@@ -214,22 +229,6 @@ function ComingSoon({
   );
 }
 
-function Brand({ light = false }: { light?: boolean }) {
-  return (
-    <a
-      href="#"
-      aria-label="Bookit home"
-      className="group inline-flex items-center text-[25px] font-extrabold tracking-[-1.8px]"
-    >
-      <span className={light ? "text-white" : "text-[#101828]"}>Book</span>
-      <span className="text-[#3978f6]">IT</span>
-      <span
-        className={`ml-1 mt-3 h-1.5 w-1.5 rounded-full transition duration-500 group-hover:scale-150 ${light ? "bg-white" : "bg-[#3978f6]"}`}
-      />
-    </a>
-  );
-}
-
 function CalendarIllustration() {
   const days = ["MON", "TUE", "WED", "THU", "FRI"];
   return (
@@ -245,22 +244,22 @@ function CalendarIllustration() {
             dx="0"
             dy="18"
             stdDeviation="18"
-            floodColor="#1e3a8a"
+            floodColor="#1E1248"
             floodOpacity=".12"
           />
         </filter>
       </defs>
-      <circle cx="285" cy="185" r="166" fill="#edf4ff" />
-      <circle cx="430" cy="80" r="24" fill="#dce9ff" />
-      <circle cx="92" cy="295" r="14" fill="#dce9ff" />
+      <circle cx="285" cy="185" r="166" fill="#EFE9FD" />
+      <circle cx="430" cy="80" r="24" fill="#F0B6E4" />
+      <circle cx="92" cy="295" r="14" fill="#F0B6E4" />
       <g filter="url(#softShadow)">
         <rect x="133" y="43" width="294" height="306" rx="24" fill="#fff" />
         <path
           d="M133 67c0-13.255 10.745-24 24-24h246c13.255 0 24 10.745 24 24v55H133V67Z"
-          fill="#3978f6"
+          fill="#6D45D9"
         />
-        <rect x="179" y="31" width="12" height="35" rx="6" fill="#1f56c5" />
-        <rect x="369" y="31" width="12" height="35" rx="6" fill="#1f56c5" />
+        <rect x="179" y="31" width="12" height="35" rx="6" fill="#1E1248" />
+        <rect x="369" y="31" width="12" height="35" rx="6" fill="#1E1248" />
         <text x="165" y="91" fill="#fff" fontSize="16" fontWeight="700">
           Your schedule
         </text>
@@ -269,7 +268,7 @@ function CalendarIllustration() {
             key={d}
             x={165 + i * 55}
             y="151"
-            fill="#98a2b3"
+            fill="#787191"
             fontSize="11"
             fontWeight="600"
           >
@@ -288,7 +287,7 @@ function CalendarIllustration() {
                 width="37"
                 height="29"
                 rx="9"
-                fill={active ? "#3978f6" : "#f3f6fb"}
+                fill={active ? "#6D45D9" : "#F8F6FC"}
               />
               <text
                 x={x + 18.5}
@@ -296,46 +295,46 @@ function CalendarIllustration() {
                 textAnchor="middle"
                 fontSize="11"
                 fontWeight="600"
-                fill={active ? "#fff" : "#667085"}
+                fill={active ? "#fff" : "#62597F"}
               >
                 {i + 1}
               </text>
             </g>
           );
         })}
-        <rect x="279" y="272" width="126" height="46" rx="12" fill="#eef5ff" />
-        <circle cx="298" cy="295" r="11" fill="#d7e7ff" />
+        <rect x="279" y="272" width="126" height="46" rx="12" fill="#FDEAF6" />
+        <circle cx="298" cy="295" r="11" fill="#FFFFFF" />
         <path
           d="m293 295 4 4 7-8"
           fill="none"
-          stroke="#3978f6"
+          stroke="#6D45D9"
           strokeWidth="2.2"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <text x="316" y="292" fill="#344054" fontSize="10" fontWeight="700">
+        <text x="316" y="292" fill="#403563" fontSize="10" fontWeight="700">
           Booking confirmed
         </text>
-        <text x="316" y="306" fill="#98a2b3" fontSize="9">
+        <text x="316" y="306" fill="#787191" fontSize="9">
           10:30 · Wednesday
         </text>
       </g>
       <g filter="url(#softShadow)">
         <rect x="20" y="170" width="160" height="88" rx="18" fill="#fff" />
-        <circle cx="52" cy="213" r="17" fill="#e8f0ff" />
+        <circle cx="52" cy="213" r="17" fill="#EFE9FD" />
         <path
           d="M45 213h14M52 206v14"
-          stroke="#3978f6"
+          stroke="#6D45D9"
           strokeWidth="2"
           strokeLinecap="round"
         />
-        <text x="79" y="207" fill="#667085" fontSize="10" fontWeight="600">
+        <text x="79" y="207" fill="#62597F" fontSize="10" fontWeight="600">
           New booking
         </text>
-        <text x="79" y="225" fill="#101828" fontSize="13" fontWeight="700">
+        <text x="79" y="225" fill="#1E1248" fontSize="13" fontWeight="700">
           Just scheduled
         </text>
-        <text x="79" y="240" fill="#98a2b3" fontSize="9">
+        <text x="79" y="240" fill="#787191" fontSize="9">
           No back-and-forth
         </text>
       </g>
@@ -350,14 +349,471 @@ function CalendarIllustration() {
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <text x="430" y="320" fill="#667085" fontSize="10" fontWeight="600">
+        <text x="430" y="320" fill="#62597F" fontSize="10" fontWeight="600">
           Your time, protected
         </text>
-        <text x="430" y="338" fill="#101828" fontSize="12" fontWeight="700">
+        <text x="430" y="338" fill="#1E1248" fontSize="12" fontWeight="700">
           One simple link
         </text>
       </g>
     </svg>
+  );
+}
+
+function Tide() {
+  return (
+    <div aria-hidden className="relative h-28 overflow-hidden">
+      {[
+        ["#C9BBF5", "18s", 0, 0.45],
+        ["#F0B6E4", "13s", 16, 0.55],
+        ["#FDEAF6", "9s", 34, 1],
+      ].map(([fill, animationDuration, top, opacity]) => (
+        <svg
+          key={fill}
+          viewBox="0 0 1440 160"
+          preserveAspectRatio="none"
+          className="tide absolute left-0 h-[108px] w-[200%]"
+          style={{ animationDuration: `${animationDuration}`, top, opacity }}
+        >
+          <path
+            fill={`${fill}`}
+            d="M0 60C120 20 240 20 360 60S600 100 720 60S960 20 1080 60S1320 100 1440 60V160H0Z"
+          />
+        </svg>
+      ))}
+    </div>
+  );
+}
+
+function Slider({
+  count,
+  active,
+  setActive,
+  className = "",
+  children,
+}: {
+  count: number;
+  active: number;
+  setActive: Dispatch<SetStateAction<number>>;
+  className?: string;
+  children: ReactNode;
+}) {
+  const area = useRef<HTMLDivElement>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const swiped = useRef(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const step = (dir: 1 | -1) => setActive((i) => (i + dir + count) % count);
+
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    let locked = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const onWheel = (e: WheelEvent) => {
+      const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      const delta = sideways ? e.deltaX : e.shiftKey ? e.deltaY : 0;
+      if (!delta) return;
+      e.preventDefault();
+      clearTimeout(timer);
+      timer = setTimeout(() => (locked = false), 160);
+      if (locked || Math.abs(delta) < 4) return;
+      locked = true;
+      setActive((i) => (i + (delta > 0 ? 1 : -1) + count) % count);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      clearTimeout(timer);
+      el.removeEventListener("wheel", onWheel);
+    };
+  }, [count, setActive]);
+
+  return (
+    <div
+      onPointerEnter={(e) => e.pointerType === "mouse" && setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={(e) => setFocused(e.target.matches(":focus-visible"))}
+      onBlur={() => setFocused(false)}
+    >
+      <div
+        ref={area}
+        className={`touch-pan-y select-none ${className}`}
+        onPointerDown={(e) => {
+          start.current = { x: e.clientX, y: e.clientY };
+          swiped.current = false;
+        }}
+        onPointerUp={(e) => {
+          if (!start.current) return;
+          const dx = e.clientX - start.current.x;
+          const dy = e.clientY - start.current.y;
+          start.current = null;
+          if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
+          swiped.current = true;
+          step(dx < 0 ? 1 : -1);
+        }}
+        onPointerCancel={() => {
+          start.current = null;
+        }}
+        onClickCapture={(e) => {
+          if (swiped.current && e.detail) e.stopPropagation();
+          swiped.current = false;
+        }}
+      >
+        {children}
+      </div>
+      <div className="mt-5 flex items-center justify-center">
+        {Array.from({ length: count }, (_, i) => (
+          <button
+            key={i}
+            type="button"
+            aria-label={`Show item ${i + 1} of ${count}`}
+            aria-current={i === active}
+            onClick={() => setActive(i)}
+            className="group px-2 py-4 focus-visible:outline-2 focus-visible:outline-[#6D45D9]"
+          >
+            <span
+              className={`block h-2.5 overflow-hidden rounded-full bg-[#C9BBF5] transition-all duration-1000 group-hover:scale-y-125 motion-reduce:transition-none ${i === active ? "w-12" : "w-2.5 group-hover:w-5 group-hover:bg-[#F0B6E4]"}`}
+            >
+              {i === active && (
+                <span
+                  className="pill-fill block h-full origin-left rounded-full bg-[#6D45D9]"
+                  style={{
+                    animationPlayState:
+                      hovered || focused ? "paused" : "running",
+                  }}
+                  onAnimationEnd={() => step(1)}
+                />
+              )}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const openOnHover = (e: PointerEvent, open: () => void) => {
+  if (e.pointerType === "mouse" && !e.buttons && (e.movementX || e.movementY))
+    open();
+};
+
+type Point = {
+  Icon: LucideIcon;
+  title: string;
+  desc: string;
+  tag?: string;
+  art?: ReactNode;
+  image?: string;
+};
+
+function AutoAccordion({ items }: { items: Point[] }) {
+  const [active, setActive] = useState(0);
+  const count = items.length;
+
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const id = setInterval(() => setActive((i) => (i + 1) % count), 6000);
+    return () => clearInterval(id);
+  }, [count]);
+
+  return (
+    <ul className="mt-8 space-y-2.5">
+      {items.map(({ Icon, title, desc }, i) => {
+        const open = i === active;
+        return (
+          <li
+            key={title}
+            className={`flex gap-4 rounded-3xl p-4 transition-colors duration-1000 ${open ? "bg-[#EFE9FD]" : "bg-white/70"}`}
+          >
+            <span
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors duration-1000 ${open ? "bg-[#6D45D9] text-white" : "bg-[#EFE9FD] text-[#6D45D9]"}`}
+            >
+              <Icon size={17} />
+            </span>
+            <div className="min-w-0 flex-1 pt-2">
+              <p className="text-sm font-bold text-[#1E1248]">{title}</p>
+              <div
+                className={`grid transition-all duration-1000 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:grid-rows-[1fr] motion-reduce:opacity-100 motion-reduce:transition-none ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+              >
+                <p className="overflow-hidden text-sm leading-6 text-[#62597F]">
+                  {desc}
+                </p>
+              </div>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+const STEPS: Point[] = [
+  {
+    Icon: Search,
+    title: "Discover",
+    desc: "Explore services, compare options and find a provider who fits your needs.",
+    art: (
+      <>
+        <rect x="18" y="22" width="118" height="112" rx="20" fill="#EFE9FD" />
+        <circle cx="42" cy="48" r="11" fill="#F0B6E4" />
+        <rect x="62" y="43" width="54" height="10" rx="5" fill="#C9BBF5" />
+        <circle cx="42" cy="80" r="11" fill="#C9BBF5" />
+        <rect x="62" y="75" width="40" height="10" rx="5" fill="#C9BBF5" />
+        <circle cx="42" cy="112" r="11" fill="#F0B6E4" />
+        <rect x="62" y="107" width="30" height="10" rx="5" fill="#C9BBF5" />
+        <path
+          d="M140 118L160 138"
+          stroke="#1E1248"
+          strokeWidth="12"
+          strokeLinecap="round"
+        />
+        <circle
+          cx="122"
+          cy="98"
+          r="26"
+          fill="#FFFFFF"
+          stroke="#6D45D9"
+          strokeWidth="9"
+        />
+      </>
+    ),
+  },
+  {
+    Icon: CalendarDays,
+    title: "Book",
+    desc: "Choose a service, pick an available time and send your booking in a few steps.",
+    art: (
+      <>
+        <rect x="24" y="26" width="122" height="114" rx="20" fill="#EFE9FD" />
+        <path
+          d="M24 46a20 20 0 0 1 20-20h82a20 20 0 0 1 20 20v12H24z"
+          fill="#6D45D9"
+        />
+        <rect x="50" y="14" width="9" height="24" rx="4.5" fill="#1E1248" />
+        <rect x="111" y="14" width="9" height="24" rx="4.5" fill="#1E1248" />
+        {[40, 68, 96].map((x) => (
+          <Fragment key={x}>
+            <rect x={x} y="72" width="20" height="20" rx="7" fill="#C9BBF5" />
+            <rect x={x} y="104" width="20" height="20" rx="7" fill="#F0B6E4" />
+          </Fragment>
+        ))}
+        <circle cx="138" cy="112" r="25" fill="#1E1248" />
+        <path
+          d="M127 112L135 120L149 105"
+          stroke="#FDEAF6"
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
+      </>
+    ),
+  },
+  {
+    Icon: Clock3,
+    title: "Stay in sync",
+    desc: "Keep appointment details clear, with fewer messages and fewer missed details.",
+    art: (
+      <>
+        <rect x="16" y="26" width="108" height="62" rx="22" fill="#EFE9FD" />
+        <rect x="36" y="46" width="60" height="9" rx="4.5" fill="#C9BBF5" />
+        <rect x="56" y="76" width="108" height="62" rx="22" fill="#6D45D9" />
+        <rect x="76" y="96" width="64" height="9" rx="4.5" fill="#FDEAF6" />
+        <rect x="76" y="113" width="42" height="9" rx="4.5" fill="#F0B6E4" />
+        <circle cx="142" cy="42" r="21" fill="#1E1248" />
+        <path
+          d="M142 31V42L150 47"
+          stroke="#FFFFFF"
+          strokeWidth="4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
+      </>
+    ),
+  },
+];
+
+const TESTIMONIALS: Point[] = [
+  {
+    Icon: GraduationCap,
+    title: "Edulag",
+    tag: "A Private Tutoring Academy",
+    desc: "“Students pick an open hour, pay the deposit and arrive ready to learn.”",
+    art: (
+      <>
+        <rect x="26" y="34" width="104" height="110" rx="18" fill="#EFE9FD" />
+        <rect x="26" y="34" width="22" height="110" rx="11" fill="#6D45D9" />
+        <rect x="62" y="84" width="50" height="9" rx="4.5" fill="#C9BBF5" />
+        <rect x="62" y="102" width="38" height="9" rx="4.5" fill="#F0B6E4" />
+        <rect x="62" y="120" width="46" height="9" rx="4.5" fill="#C9BBF5" />
+        <path d="M94 46v18c0 14 52 14 52 0V46z" fill="#6D45D9" />
+        <path d="M120 14L170 38L120 62L70 38z" fill="#1E1248" />
+        <path
+          d="M162 42V68"
+          stroke="#F0B6E4"
+          strokeWidth="5"
+          strokeLinecap="round"
+        />
+        <circle cx="162" cy="74" r="7" fill="#F0B6E4" />
+      </>
+    ),
+  },
+  {
+    Icon: Sparkles,
+    title: "Thee Loc Lady",
+    tag: "A Hair Stylist",
+    desc: "“Clients see my open days and book their next retwist without the long chats.”",
+    art: (
+      <>
+        <circle cx="90" cy="80" r="70" fill="#EFE9FD" />
+        <path
+          d="M56 66V122M70 54V130M110 54V130M124 66V122"
+          stroke="#1E1248"
+          strokeWidth="12"
+          strokeLinecap="round"
+        />
+        <path d="M50 70a40 40 0 0 1 80 0z" fill="#1E1248" />
+        <path d="M50 146a40 32 0 0 1 80 0z" fill="#6D45D9" />
+        <rect x="81" y="92" width="18" height="28" rx="9" fill="#A8693F" />
+        <ellipse cx="90" cy="78" rx="24" ry="28" fill="#BF7F50" />
+        <path d="M65 70a25 25 0 0 1 50 0q-25-14-50 0z" fill="#1E1248" />
+        <path
+          d="M82 90q8 7 16 0"
+          stroke="#1E1248"
+          strokeWidth="3"
+          strokeLinecap="round"
+          fill="none"
+        />
+        <circle cx="56" cy="104" r="7" fill="#F0B6E4" />
+        <circle cx="124" cy="104" r="7" fill="#F0B6E4" />
+      </>
+    ),
+  },
+  {
+    Icon: Scissors,
+    title: "Fresh Fade Barbers",
+    tag: "A Barbershop",
+    desc: "“The chair stays full and nobody has to wait around for their turn.”",
+    art: (
+      <>
+        <rect x="40" y="34" width="44" height="92" fill="#EFE9FD" />
+        <path
+          d="M40 62L84 40V58L40 80zM40 98L84 76V94L40 116z"
+          fill="#6D45D9"
+        />
+        <path d="M40 80L84 58V66L40 88z" fill="#F0B6E4" />
+        <rect x="32" y="18" width="60" height="18" rx="9" fill="#1E1248" />
+        <rect x="32" y="124" width="60" height="18" rx="9" fill="#1E1248" />
+        <rect x="112" y="24" width="18" height="112" rx="9" fill="#6D45D9" />
+        {[34, 48, 62, 76, 90, 104, 118].map((y) => (
+          <rect
+            key={y}
+            x="126"
+            y={y}
+            width="28"
+            height="7"
+            rx="3.5"
+            fill="#C9BBF5"
+          />
+        ))}
+      </>
+    ),
+  },
+  {
+    Icon: Camera,
+    title: "Golden Hour Studio",
+    tag: "A Photographer",
+    desc: "“Deposits hold the date, and reminders get everyone there on time.”",
+    art: (
+      <>
+        <circle cx="128" cy="50" r="34" fill="#F0B6E4" />
+        <path d="M58 58l9-18h34l9 18z" fill="#1E1248" />
+        <rect x="20" y="54" width="128" height="84" rx="20" fill="#6D45D9" />
+        <rect x="20" y="78" width="128" height="14" fill="#C9BBF5" />
+        <circle cx="84" cy="96" r="32" fill="#1E1248" />
+        <circle cx="84" cy="96" r="20" fill="#C9BBF5" />
+        <circle cx="77" cy="89" r="6" fill="#FFFFFF" />
+        <circle cx="132" cy="67" r="5" fill="#FDEAF6" />
+      </>
+    ),
+  },
+];
+
+function Deck({ items, height }: { items: Point[]; height: string }) {
+  const [active, setActive] = useState(0);
+  return (
+    <Slider
+      count={items.length}
+      active={active}
+      setActive={setActive}
+      className={`mx-auto flex max-w-4xl items-center ${height}`}
+    >
+      {items.map(({ Icon, title, desc, tag, art, image }, i) => {
+        const open = i === active;
+        return (
+          <Fragment key={title}>
+            {i > 0 && <span aria-hidden className="neck" />}
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-label={open ? undefined : title}
+              onClick={() => setActive(i)}
+              onPointerMove={(e) => openOnHover(e, () => setActive(i))}
+              className={`relative min-w-0 shrink-0 basis-7 overflow-hidden bg-[#FDEAF6] text-left transition-all duration-[1400ms] ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:outline-2 focus-visible:outline-[#6D45D9] motion-reduce:transition-none min-[420px]:basis-11 lg:basis-20 ${open ? "h-full grow rounded-[2rem] p-1.5 sm:rounded-[2.25rem] sm:p-3" : "h-3/5 grow-0 rounded-2xl p-1 hover:h-2/3 hover:bg-[#EFE9FD] min-[420px]:p-1.5 sm:rounded-3xl lg:p-3"}`}
+            >
+              {open ? (
+                <span className="step-in relative flex h-full flex-col rounded-[1.65rem] bg-white/80 p-3.5 min-[420px]:p-5 sm:pr-[48%] lg:p-8 lg:pr-[48%]">
+                  <span className="flex items-center justify-between">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#6D45D9] text-white">
+                      <Icon size={20} />
+                    </span>
+                    <span className="text-xs font-bold tracking-widest text-[#6D45D9]">
+                      0{i + 1}
+                    </span>
+                  </span>
+                  <span className="relative my-3 block min-h-0 flex-1 overflow-hidden rounded-2xl bg-gradient-to-br from-[#FDEAF6] to-[#C9BBF5] sm:absolute sm:inset-y-3 sm:right-3 sm:my-0 sm:w-[44%] sm:rounded-3xl">
+                    {image ? (
+                      <Image
+                        src={image}
+                        alt=""
+                        fill
+                        draggable={false}
+                        sizes="(min-width: 640px) 400px, 80vw"
+                        className="object-cover"
+                      />
+                    ) : (
+                      <svg
+                        aria-hidden
+                        viewBox="0 0 180 160"
+                        className="h-full w-full p-3 sm:p-6"
+                      >
+                        {art}
+                      </svg>
+                    )}
+                  </span>
+                  <span className="mt-auto block text-xl font-bold leading-tight tracking-[-.5px] text-[#1E1248] sm:text-2xl lg:text-3xl">
+                    {title}
+                  </span>
+                  {tag && (
+                    <span className="mt-1.5 block text-[10px] font-bold uppercase tracking-[.12em] text-[#6D45D9] sm:text-xs">
+                      {tag}
+                    </span>
+                  )}
+                  <span className="mt-2 block max-w-md text-[13px] leading-5 text-[#62597F] sm:text-base sm:leading-6">
+                    {desc}
+                  </span>
+                </span>
+              ) : (
+                <span className="flex h-full items-center justify-center rounded-xl bg-gradient-to-b from-[#C9BBF5] to-[#F0B6E4] text-[#1E1248] sm:rounded-2xl">
+                  <Icon size={18} className="shrink-0" />
+                </span>
+              )}
+            </button>
+          </Fragment>
+        );
+      })}
+    </Slider>
   );
 }
 
@@ -369,23 +825,53 @@ function BookingWidget() {
   ) : (
     <div
       aria-hidden
-      className="min-h-[560px] rounded-[28px] border border-[#e8edf5] bg-white shadow-[0_24px_70px_rgba(16,24,40,.08)]"
+      className="min-h-[640px] rounded-[28px] bg-[#FDEAF6] sm:rounded-[36px]"
     />
   );
 }
 
+const DEPOSIT_RATE = 0.3;
+const BOOKING_STEPS = [
+  ["schedule", "Time"],
+  ["details", "Details"],
+  ["payment", "Deposit"],
+  ["confirmed", "Done"],
+] as const;
+type BookingStep = (typeof BOOKING_STEPS)[number][0];
+
+const PAY_METHODS = [
+  {
+    id: "bank",
+    Icon: Building2,
+    name: "Bank transfer",
+    hint: "Pay into the provider's bank account.",
+  },
+  {
+    id: "wallet",
+    Icon: Smartphone,
+    name: "Mobile wallet",
+    hint: "Send to the provider's phone number.",
+  },
+];
+
+const isTaken = (date: Date, slot: number) => (date.getDate() + slot) % 7 === 0;
+
 function BookingPanel() {
+  const panel = useRef<HTMLDivElement>(null);
   const [today] = useState(startOfToday);
   const [serviceId, setServiceId] = useState(SERVICES[0].id);
   const [selectedDate, setSelectedDate] = useState<Date>(() => {
     const d = new Date();
     d.setDate(d.getDate() + 1);
+    if (d.getDay() === 0) d.setDate(d.getDate() + 1);
     return d;
   });
-  const [selectedTime, setSelectedTime] = useState("10:30");
-  const [step, setStep] = useState<"schedule" | "details" | "confirmed">(
-    "schedule",
+  const [selectedTime, setSelectedTime] = useState(() =>
+    isTaken(selectedDate, TIMES.indexOf("10:30")) ? "" : "10:30",
   );
+  const [step, setStep] = useState<BookingStep>("schedule");
+  const [methodId, setMethodId] = useState(PAY_METHODS[0].id);
+  const [verified, setVerified] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [bookings, setBookings] = useState<SavedBooking[]>(() => {
@@ -429,13 +915,39 @@ function BookingPanel() {
     setError("");
   }
 
-  function submitBooking() {
+  const deposit = service.price * DEPOSIT_RATE;
+  const balance = service.price - deposit;
+  const reference = `BK-${1001 + bookings.length}`;
+  const method = PAY_METHODS.find((p) => p.id === methodId) ?? PAY_METHODS[0];
+  const stepIndex = BOOKING_STEPS.findIndex(([id]) => id === step);
+
+  useEffect(() => {
+    if (step !== "confirmed") return;
+    const id = setTimeout(() => setVerified(true), 2600);
+    return () => clearTimeout(id);
+  }, [step]);
+
+  function goTo(next: BookingStep) {
+    setStep(next);
+    requestAnimationFrame(() => {
+      const el = panel.current;
+      if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView();
+    });
+  }
+
+  function submitDetails(e: FormEvent) {
+    e.preventDefault();
     if (!name.trim() || !email.trim())
       return setError("Enter your name and email to continue.");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
       return setError("Enter a valid email address.");
+    setError("");
+    goTo("payment");
+  }
+
+  function confirmPayment() {
     const booking: SavedBooking = {
-      id: `BK-${1001 + bookings.length}`,
+      id: reference,
       service: service.name,
       date: selectedDate.toISOString(),
       time: selectedTime,
@@ -450,209 +962,347 @@ function BookingPanel() {
     } catch {
       // Storage can be blocked; the demo still works without it.
     }
-    setError("");
-    setStep("confirmed");
+    setVerified(false);
+    goTo("confirmed");
   }
 
   const primaryBtn =
-    "group inline-flex items-center justify-center gap-2 rounded-full bg-[#3978f6] px-6 py-3.5 text-sm font-semibold text-white transition duration-300 hover:bg-[#2465e8] disabled:cursor-not-allowed disabled:bg-[#b7c9ed]";
-  const arrow = "transition-transform duration-300 group-hover:translate-x-1";
+    "group inline-flex items-center justify-center gap-2 rounded-full bg-[#6D45D9] px-6 py-3.5 text-sm font-semibold text-white transition duration-300 hover:bg-[#5632B8] disabled:cursor-not-allowed disabled:bg-[#C9BBF5]";
+  const arrow =
+    "stroke-[1.75] transition-transform duration-300 group-hover:translate-x-0.5";
+
+  const backBtn =
+    "group mb-5 inline-flex items-center gap-1.5 rounded-full bg-[#EFE9FD] px-4 py-2.5 text-xs font-bold text-[#6D45D9] transition hover:bg-[#C9BBF5]/60";
+  const backArrow =
+    "transition-transform duration-300 group-hover:-translate-x-1";
 
   return (
-    <div className="overflow-hidden rounded-[28px] border border-[#e8edf5] bg-white shadow-[0_24px_70px_rgba(16,24,40,.08)]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf0f5] px-5 py-5 sm:px-8">
+    <div
+      ref={panel}
+      className="grid scroll-mt-24 gap-3 rounded-[28px] bg-[#FDEAF6] p-2.5 shadow-[0_24px_60px_-20px_rgba(30,18,72,.14)] ring-1 ring-[#F0B6E4]/40 sm:gap-4 sm:rounded-[36px] sm:p-4 lg:grid-cols-[.85fr_1.7fr] lg:p-5"
+    >
+      <div className="flex min-w-0 flex-col justify-between gap-5 rounded-[22px] bg-[#F8F6FC] p-4 sm:rounded-[26px] sm:p-6">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[.16em] text-[#3978f6]">
-            Live booking preview
+          <div className="flex items-center gap-3">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#6D45D9] to-[#F0B6E4] text-lg font-bold text-white">
+              N
+            </span>
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[.16em] text-[#6D45D9]">
+                Live booking preview
+              </p>
+              <h3 className="mt-0.5 text-lg font-bold leading-tight tracking-[-.5px] text-[#1E1248]">
+                Book a session with Ndeapo
+              </h3>
+            </div>
+          </div>
+          <p className="mt-6 text-xs font-bold uppercase tracking-[.13em] text-[#787191]">
+            {step === "schedule" ? "1. Choose a service" : "Your service"}
           </p>
-          <h3 className="mt-1 text-lg font-bold tracking-[-.5px] text-[#101828]">
-            Book a session with Ndeapo
-          </h3>
+          <div
+            className={`mt-3 grid gap-2 ${step === "schedule" ? "md:grid-cols-3 lg:grid-cols-1" : ""}`}
+          >
+            {SERVICES.filter(
+              (item) => step === "schedule" || item.id === serviceId,
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                disabled={step !== "schedule"}
+                aria-pressed={serviceId === item.id}
+                onClick={() => setServiceId(item.id)}
+                className={`flex w-full flex-col rounded-2xl border-2 bg-white p-4 text-left transition duration-300 enabled:hover:-translate-y-0.5 enabled:hover:shadow-md ${serviceId === item.id ? "border-[#6D45D9] shadow-sm" : "border-transparent"}`}
+              >
+                <span className="flex items-start justify-between gap-3">
+                  <span className="text-sm font-semibold text-[#1E1248]">
+                    {item.name}
+                  </span>
+                  {serviceId === item.id && (
+                    <Check
+                      size={17}
+                      className="pop-in shrink-0 text-[#6D45D9]"
+                    />
+                  )}
+                </span>
+                <span className="mb-3 mt-1 block text-xs leading-5 text-[#62597F]">
+                  {item.description}
+                </span>
+                <span className="mt-auto flex items-center justify-between gap-2 text-xs font-semibold text-[#62597F]">
+                  <span>{item.duration} min</span>
+                  <span className="text-[#1E1248]">
+                    {money(item.price)}
+                    {item.unit === "hour" ? " / hr" : ""}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f0f7f3] px-3 py-1.5 text-xs font-semibold text-[#21845b]">
-          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#27ae70]" />{" "}
-          Demo availability
-        </span>
+
+        <div className="rounded-2xl bg-[#EFE9FD] p-4 ring-1 ring-[#C9BBF5]/60">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-bold text-[#403563]">
+              Deposit due
+            </span>
+            <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-[.12em] text-[#6D45D9]">
+              30% deposit
+            </span>
+          </div>
+          <p
+            key={deposit}
+            className="hero-in mt-1 text-3xl font-bold tracking-[-1px] text-[#6D45D9]"
+          >
+            {money(deposit)}
+          </p>
+          <p className="mt-1 text-xs leading-5 text-[#62597F]">
+            {money(service.price)} total, {money(balance)} at the session
+          </p>
+          <p className="mt-3 flex items-center gap-2 border-t border-[#C9BBF5]/60 pt-3 text-xs font-semibold text-[#403563]">
+            <CalendarDays size={14} className="shrink-0" />
+            {formattedDate}
+            {selectedTime && `, ${selectedTime}`}
+          </p>
+        </div>
       </div>
 
+      <div className="flex min-w-0 flex-col rounded-[22px] bg-white p-4 sm:rounded-[26px] sm:p-6">
+        <ol className="mb-6 grid grid-cols-4 gap-2">
+          {BOOKING_STEPS.map(([id, label], i) => (
+            <li
+              key={id}
+              aria-current={i === stepIndex ? "step" : undefined}
+              className={`text-[11px] font-bold transition-colors duration-500 ${i <= stepIndex ? "text-[#6D45D9]" : "text-[#787191]"}`}
+            >
+              <span className="mb-1.5 block h-2 overflow-hidden rounded-full bg-[#EFE9FD]">
+                <span
+                  className={`block h-full origin-left rounded-full bg-[#6D45D9] transition-transform duration-500 motion-reduce:transition-none ${i <= stepIndex ? "scale-x-100" : "scale-x-0"}`}
+                />
+              </span>
+              {label}
+            </li>
+          ))}
+        </ol>
+
       {step === "confirmed" ? (
-        <div className="flex min-h-[430px] flex-col items-center justify-center px-5 py-12 text-center">
-          <div className="pop-in flex h-16 w-16 items-center justify-center rounded-full bg-[#eaf8f0] text-[#219765]">
-            <Check size={30} strokeWidth={2.5} />
+        <div
+          aria-live="polite"
+          className="demo-in flex flex-col items-center py-4 text-center"
+        >
+          <div
+            key={String(verified)}
+            className={`pop-in flex h-16 w-16 items-center justify-center rounded-full ${verified ? "bg-[#eaf8f0] text-[#219765]" : "bg-[#EFE9FD] text-[#6D45D9]"}`}
+          >
+            {verified ? (
+              <Check size={30} strokeWidth={2.5} />
+            ) : (
+              <Clock3 size={28} className="animate-pulse" />
+            )}
           </div>
-          <h4 className="mt-6 text-2xl font-bold tracking-[-.8px] text-[#101828]">
-            Booking request saved
+          <h4 className="mt-5 text-2xl font-bold tracking-[-.8px] text-[#1E1248]">
+            {verified ? "You are all booked in" : "Awaiting verification"}
           </h4>
-          <p className="mt-2 max-w-sm text-sm leading-6 text-[#667085]">
-            Your demo booking for {service.name.toLowerCase()} on{" "}
-            {formattedDate} at {selectedTime} has been saved in this browser.
+          <p className="mt-2 max-w-sm text-sm leading-6 text-[#62597F]">
+            {verified
+              ? `Your demo booking for ${service.name.toLowerCase()} is saved in this browser.`
+              : "The provider checks the transfer, then confirms your slot."}
           </p>
-          <div className="mt-6 w-full max-w-sm space-y-3 rounded-2xl bg-[#f8faff] p-4 text-left text-sm">
+          <ol className="mt-6 w-full max-w-md space-y-2 text-left text-sm">
+            {[
+              ["Payment sent", true],
+              ["Verified by provider", verified],
+              ["Slot confirmed", verified],
+            ].map(([label, done]) => (
+              <li
+                key={String(label)}
+                className={`flex items-center gap-3 rounded-full px-4 py-2.5 font-semibold transition-colors duration-500 ${done ? "bg-[#EFE9FD] text-[#1E1248]" : "bg-[#F8F6FC] text-[#787191]"}`}
+              >
+                <span
+                  className={`flex h-5 w-5 items-center justify-center rounded-full transition-colors duration-500 ${done ? "bg-[#6D45D9] text-white" : "bg-[#E4DBFB]"}`}
+                >
+                  {done && <Check size={12} strokeWidth={3} />}
+                </span>
+                {label}
+              </li>
+            ))}
+          </ol>
+          <div className="mt-4 w-full max-w-md space-y-3 rounded-2xl bg-[#F8F6FC] p-4 text-left text-sm">
             {[
               ["Reference", bookings[0]?.id ?? "Saved locally"],
-              ["Service", service.name],
-              ["Estimated price", money(service.price)],
+              ["When", `${formattedDate}, ${selectedTime}`],
+              ["Paid with", method.name],
+              ["Deposit", money(deposit)],
+              ["Balance at session", money(balance)],
             ].map(([k, v]) => (
               <div key={k} className="flex justify-between gap-3">
-                <span className="text-[#667085]">{k}</span>
+                <span className="text-[#62597F]">{k}</span>
                 <strong className="text-right">{v}</strong>
               </div>
             ))}
           </div>
           <button
+            type="button"
             onClick={() => {
-              setStep("schedule");
+              goTo("schedule");
               setName("");
               setEmail("");
             }}
-            className="mt-7 rounded-full bg-[#3978f6] px-6 py-3 text-sm font-semibold text-white transition duration-300 hover:-translate-y-0.5 hover:bg-[#2465e8]"
+            className={`${primaryBtn} mt-6 w-full sm:w-auto`}
           >
             Make another booking
           </button>
         </div>
-      ) : step === "details" ? (
-        <div className="grid gap-8 p-5 sm:p-8 md:grid-cols-[1fr_270px]">
-          <div>
-            <button
-              onClick={() => setStep("schedule")}
-              className="group mb-6 inline-flex items-center gap-2 text-sm font-semibold text-[#667085] hover:text-[#3978f6]"
-            >
-              <ChevronLeft
-                size={16}
-                className="transition-transform duration-300 group-hover:-translate-x-1"
-              />{" "}
-              Back to times
-            </button>
-            <h4 className="text-xl font-bold tracking-[-.6px] text-[#101828]">
-              Your details
-            </h4>
-            <p className="mt-1 text-sm text-[#667085]">Who should we expect?</p>
-            <label className="mt-7 block text-sm font-semibold text-[#344054]">
-              Full name
-            </label>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Alex Smith"
-              className={INPUT}
-            />
-            <label className="mt-5 block text-sm font-semibold text-[#344054]">
-              Email address
-            </label>
-            <input
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              type="email"
-              placeholder="you@example.com"
-              className={INPUT}
-            />
-            {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
-            <button
-              onClick={submitBooking}
-              className={`${primaryBtn} mt-7 w-full sm:w-auto`}
-            >
-              Request booking <ArrowRight size={16} className={arrow} />
-            </button>
-            <p className="mt-3 text-xs leading-5 text-[#98a2b3]">
-              Demo only: no payment is collected and no notification is sent.
-            </p>
-          </div>
-          <aside className="h-fit rounded-2xl bg-[#f7f9fc] p-5">
-            <p className="text-xs font-bold uppercase tracking-[.12em] text-[#98a2b3]">
-              Your appointment
-            </p>
-            <p className="mt-4 font-bold text-[#101828]">{service.name}</p>
-            <p className="mt-2 flex items-center gap-2 text-sm text-[#667085]">
-              <CalendarDays size={15} />
-              {formattedDate}
-            </p>
-            <p className="mt-2 flex items-center gap-2 text-sm text-[#667085]">
-              <Clock3 size={15} />
-              {selectedTime} · {service.duration} min
-            </p>
-            <div className="my-4 border-t border-[#e5eaf1]" />
-            <div className="flex justify-between text-sm">
-              <span className="text-[#667085]">Estimated total</span>
-              <strong className="text-[#101828]">{money(service.price)}</strong>
-            </div>
-          </aside>
-        </div>
-      ) : (
-        <div className="grid md:grid-cols-[.88fr_1.12fr]">
-          <div className="border-b border-[#edf0f5] p-5 sm:p-8 md:border-b-0 md:border-r">
-            <p className="text-xs font-bold uppercase tracking-[.13em] text-[#98a2b3]">
-              1. Choose a service
-            </p>
-            <div className="mt-4 space-y-2">
-              {SERVICES.map((item) => (
-                <button
-                  key={item.id}
-                  onClick={() => setServiceId(item.id)}
-                  className={`w-full rounded-2xl border p-4 text-left transition duration-200 hover:-translate-y-0.5 ${serviceId === item.id ? "border-[#3978f6] bg-[#f4f8ff] ring-1 ring-[#3978f6]/10" : "border-[#e8edf5] hover:border-[#b8cdf7]"}`}
+      ) : step === "payment" ? (
+        <div className="demo-in">
+          <button
+            type="button"
+            onClick={() => goTo("details")}
+            className={backBtn}
+          >
+            <ChevronLeft size={15} className={backArrow} /> Back to details
+          </button>
+          <h4 className="text-xl font-bold tracking-[-.6px] text-[#1E1248]">
+            Pay your deposit
+          </h4>
+          <p className="mt-1 text-sm leading-6 text-[#62597F]">
+            Send {money(deposit)} to lock the slot, then confirm it was sent.
+          </p>
+          <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
+            {PAY_METHODS.map(({ id, Icon, name: label, hint }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={methodId === id}
+                onClick={() => setMethodId(id)}
+                className={`flex items-start gap-3 rounded-2xl border-2 p-4 text-left transition duration-300 hover:-translate-y-0.5 ${methodId === id ? "border-[#6D45D9] bg-[#F8F6FC]" : "border-[#EFE9FD] hover:border-[#C9BBF5]"}`}
+              >
+                <span
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors duration-300 ${methodId === id ? "bg-[#6D45D9] text-white" : "bg-[#EFE9FD] text-[#6D45D9]"}`}
                 >
-                  <span className="flex items-start justify-between gap-3">
-                    <span className="font-semibold text-[#101828]">
-                      {item.name}
-                    </span>
-                    {serviceId === item.id && (
-                      <Check
-                        size={17}
-                        className="pop-in shrink-0 text-[#3978f6]"
-                      />
-                    )}
+                  <Icon size={18} />
+                </span>
+                <span>
+                  <span className="block text-sm font-bold text-[#1E1248]">
+                    {label}
                   </span>
-                  <span className="mt-1 block text-xs leading-5 text-[#667085]">
-                    {item.description}
+                  <span className="mt-0.5 block text-xs leading-5 text-[#62597F]">
+                    {hint}
                   </span>
-                  <span className="mt-3 flex items-center justify-between text-xs font-semibold text-[#667085]">
-                    <span>{item.duration} min</span>
-                    <span className="text-[#101828]">
-                      {money(item.price)}
-                      {item.unit === "hour" ? " / hr" : ""}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
-            <div className="mt-6 flex items-center gap-2 text-xs text-[#98a2b3]">
-              <ShieldCheck size={15} className="shrink-0 text-[#3978f6]" /> Your
-              details are only used for this demo.
-            </div>
+                </span>
+              </button>
+            ))}
           </div>
-
-          <div className="p-5 sm:p-8">
-            <p className="text-xs font-bold uppercase tracking-[.13em] text-[#98a2b3]">
+          <div className="mt-4 space-y-3 rounded-2xl bg-[#FDEAF6] p-4 text-sm">
+            {[
+              ["Pay to", "Ndeapo (sample provider)"],
+              ["Amount", money(deposit)],
+              ["Payment reference", reference],
+            ].map(([k, v]) => (
+              <div key={k} className="flex justify-between gap-3">
+                <span className="text-[#62597F]">{k}</span>
+                <strong className="text-right">{v}</strong>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={confirmPayment}
+            className={`${primaryBtn} mt-6 w-full sm:w-auto`}
+          >
+            Confirm payment sent <ArrowRight size={16} className={arrow} />
+          </button>
+          <p className="mt-3 text-xs leading-5 text-[#787191]">
+            Demo only: please do not send money. Nothing is charged.
+          </p>
+        </div>
+      ) : step === "details" ? (
+        <form noValidate onSubmit={submitDetails} className="demo-in">
+          <button
+            type="button"
+            onClick={() => goTo("schedule")}
+            className={backBtn}
+          >
+            <ChevronLeft size={15} className={backArrow} /> Back to times
+          </button>
+          <h4 className="text-xl font-bold tracking-[-.6px] text-[#1E1248]">
+            Your details
+          </h4>
+          <p className="mt-1 text-sm text-[#62597F]">Who should we expect?</p>
+          <div className="mt-6 grid gap-5 sm:grid-cols-2">
+            <label className="block text-sm font-semibold text-[#403563]">
+              Full name
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                autoComplete="name"
+                placeholder="e.g. Alex Smith"
+                className={INPUT}
+              />
+            </label>
+            <label className="block text-sm font-semibold text-[#403563]">
+              Email address
+              <input
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                type="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                className={INPUT}
+              />
+            </label>
+          </div>
+          {error && (
+            <p role="alert" className="mt-3 text-sm text-red-600">
+              {error}
+            </p>
+          )}
+          <button
+            type="submit"
+            className={`${primaryBtn} mt-6 w-full sm:w-auto`}
+          >
+            Continue to deposit <ArrowRight size={16} className={arrow} />
+          </button>
+          <p className="mt-4 flex items-center gap-2 text-xs text-[#787191]">
+            <ShieldCheck size={15} className="shrink-0 text-[#6D45D9]" /> Your
+            details are only used for this demo.
+          </p>
+        </form>
+      ) : (
+        <div className="demo-in flex flex-1 flex-col gap-5">
+          <div className="flex flex-1 flex-col">
+            <p className="text-xs font-bold uppercase tracking-[.13em] text-[#787191]">
               2. Pick a date and time
             </p>
             <div className="mt-4 flex items-center justify-between">
-              <h4 className="font-bold text-[#101828]">{monthLabel}</h4>
+              <h4 className="font-bold text-[#1E1248]">{monthLabel}</h4>
               <div className="flex gap-1">
                 <button
                   aria-label="Previous month"
                   onClick={() => setMonthOffset((v) => Math.max(0, v - 1))}
                   disabled={monthOffset === 0}
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-[#667085] transition duration-300 hover:-rotate-12 hover:bg-[#f2f5fa] disabled:opacity-30"
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-[#62597F] transition duration-300 hover:bg-[#EFE9FD] disabled:opacity-30"
                 >
                   <ChevronLeft size={17} />
                 </button>
                 <button
                   aria-label="Next month"
                   onClick={() => setMonthOffset((v) => Math.min(5, v + 1))}
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-[#667085] transition duration-300 hover:rotate-12 hover:bg-[#f2f5fa]"
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-[#62597F] transition duration-300 hover:bg-[#EFE9FD]"
                 >
                   <ChevronRight size={17} />
                 </button>
               </div>
             </div>
-            <div className="mt-4 grid grid-cols-7 gap-y-1.5 text-center sm:gap-y-2">
+            <div className="mt-4 grid grid-cols-7 gap-1 text-center">
               {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
                 <span
                   key={`${d}-${i}`}
-                  className="pb-2 text-[11px] font-bold text-[#98a2b3]"
+                  className="pb-2 text-[11px] font-bold text-[#787191]"
                 >
                   {d}
                 </span>
               ))}
+            </div>
+            <div className="grid flex-1 auto-rows-fr grid-cols-7 gap-1 sm:gap-1.5">
               {Array.from({ length: firstDay }, (_, i) => (
                 <span key={`b-${i}`} />
               ))}
@@ -667,33 +1317,34 @@ function BookingPanel() {
                     key={day}
                     disabled={disabled}
                     onClick={() => chooseDay(day)}
-                    className={`mx-auto flex h-8 w-8 items-center justify-center rounded-full text-sm font-medium transition duration-200 sm:h-9 sm:w-9 ${active ? "scale-105 bg-[#3978f6] text-white shadow-sm" : disabled ? "cursor-not-allowed text-[#d0d5dd]" : "text-[#344054] hover:scale-110 hover:bg-[#edf4ff] hover:text-[#3978f6]"}`}
+                    className={`flex min-h-11 w-full items-center justify-center rounded-xl text-sm font-medium transition-colors duration-150 ${active ? "bg-[#6D45D9] text-white shadow-sm" : disabled ? "cursor-not-allowed text-[#C7C4D1]" : "bg-[#EFE9FD]/70 text-[#403563] hover:bg-[#C9BBF5]"}`}
                   >
                     {day}
                   </button>
                 );
               })}
             </div>
-            <div className="mt-6 border-t border-[#edf0f5] pt-5">
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-bold text-[#101828]">
+          </div>
+            <div className="border-t border-[#EFE9FD] pt-5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-bold text-[#1E1248]">
                   {selectedDate.toLocaleDateString("en", {
                     weekday: "long",
                     day: "numeric",
                     month: "short",
                   })}
                 </p>
-                <span className="text-xs text-[#98a2b3]">Available times</span>
+                <span className="text-xs text-[#787191]">Available times</span>
               </div>
-              <div className="mt-3 grid grid-cols-2 gap-2 min-[420px]:grid-cols-4">
+              <div className="mt-3 grid grid-cols-4 gap-2">
                 {TIMES.map((time, i) => {
-                  const unavailable = (selectedDate.getDate() + i) % 7 === 0;
+                  const unavailable = isTaken(selectedDate, i);
                   return (
                     <button
                       key={time}
                       disabled={unavailable}
                       onClick={() => setSelectedTime(time)}
-                      className={`rounded-xl border px-2 py-2.5 text-sm font-semibold transition duration-200 ${selectedTime === time ? "border-[#3978f6] bg-[#3978f6] text-white" : unavailable ? "cursor-not-allowed border-[#f0f2f5] text-[#c5cbd4] line-through" : "border-[#dfe6f0] text-[#475467] hover:-translate-y-0.5 hover:border-[#3978f6] hover:text-[#3978f6]"}`}
+                      className={`rounded-xl border px-1 py-3 text-sm font-semibold transition-colors duration-150 ${selectedTime === time ? "border-[#6D45D9] bg-[#6D45D9] text-white" : unavailable ? "cursor-not-allowed border-[#EFE9FD] text-[#C7C4D1] line-through" : "border-[#E4DBFB] text-[#403563] hover:border-[#6D45D9] hover:text-[#6D45D9]"}`}
                     >
                       {time}
                     </button>
@@ -702,19 +1353,19 @@ function BookingPanel() {
               </div>
               <button
                 disabled={!selectedTime || selectedIsPast}
-                onClick={() => setStep("details")}
+                onClick={() => goTo("details")}
                 className={`${primaryBtn} mt-5 w-full`}
               >
                 Continue <ArrowRight size={16} className={arrow} />
               </button>
-              <p className="mt-3 text-center text-[11px] text-[#98a2b3]">
+              <p className="mt-3 text-center text-[11px] text-[#787191]">
                 This is a sample schedule. Real availability will come from the
                 Bookit API.
               </p>
             </div>
-          </div>
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -729,23 +1380,23 @@ function PaymentsSection() {
     ["Balance due at session", money(105)],
     ["Reference", "BK-1001"],
   ];
-  const points = [
-    [
-      CreditCard,
-      "Deposit confirmed",
-      "The slot is locked the moment the deposit lands, and a receipt follows.",
-    ],
-    [
-      CalendarCheck,
-      "Calendar invite sent",
-      "The appointment is added to the provider's and the customer's calendars.",
-    ],
-    [
-      Bell,
-      "Reminders before the session",
-      "A nudge goes out 24 hours and 1 hour before, so nobody forgets.",
-    ],
-  ] as const;
+  const points: Point[] = [
+    {
+      Icon: CreditCard,
+      title: "Deposit confirmed",
+      desc: "The slot is locked the moment the deposit lands, and a receipt follows.",
+    },
+    {
+      Icon: CalendarCheck,
+      title: "Calendar invite sent",
+      desc: "The appointment is added to the provider's and the customer's calendars.",
+    },
+    {
+      Icon: Bell,
+      title: "Reminders before the session",
+      desc: "A nudge goes out 24 hours and 1 hour before, so nobody forgets.",
+    },
+  ];
   const notes = [
     {
       Icon: CalendarCheck,
@@ -764,7 +1415,7 @@ function PaymentsSection() {
   return (
     <section
       id="payments"
-      className="scroll-mt-24 border-y border-[#edf0f5] bg-[#fbfcfe] px-5 py-20 sm:px-8 sm:py-28"
+      className="scroll-mt-24 border-y border-[#EFE9FD] bg-[#F8F6FC] px-4 py-16 sm:px-8 md:py-20 lg:py-28"
     >
       <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-2">
         <Reveal>
@@ -772,38 +1423,27 @@ function PaymentsSection() {
           <h2 className={`${H2} leading-tight`}>
             Deposit paid. Invite sent. Nobody forgets.
           </h2>
-          <p className="mt-5 max-w-lg text-base leading-7 text-[#667085]">
+          <p className="mt-5 max-w-lg text-base leading-7 text-[#62597F]">
             Once a customer confirms and pays a deposit, everything else happens
             on its own, for both sides of the booking.
           </p>
-          <div className="mt-8 space-y-5">
-            {points.map(([Icon, title, desc]) => (
-              <div key={title} className="group flex gap-4">
-                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#edf4ff] text-[#3978f6] transition duration-500 group-hover:rotate-[360deg] group-hover:bg-[#3978f6] group-hover:text-white">
-                  <Icon size={17} />
-                </span>
-                <div>
-                  <h3 className="text-sm font-bold text-[#101828]">{title}</h3>
-                  <p className="mt-1 text-sm leading-6 text-[#667085]">
-                    {desc}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
+          <AutoAccordion items={points} />
         </Reveal>
 
-        <Reveal delay={150} className="space-y-4">
+        <Reveal
+          delay={150}
+          className="grid min-w-0 items-start gap-4 md:grid-cols-2 lg:grid-cols-1"
+        >
           <div
-            className={`rounded-[24px] border border-[#e8edf5] bg-white p-5 shadow-[0_18px_50px_rgba(16,24,40,.06)] sm:p-7 ${CARD_HOVER}`}
+            className={`rounded-[24px] border border-[#E4DBFB] bg-white p-5 shadow-[0_18px_50px_rgba(30,18,72,.06)] sm:p-7 ${CARD_HOVER}`}
           >
-            <div className="flex items-center gap-4 border-b border-[#edf0f5] pb-5">
+            <div className="flex items-center gap-4 border-b border-[#EFE9FD] pb-5">
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#eaf8f0] text-[#219765]">
                 <Check size={24} strokeWidth={2.5} />
               </span>
               <div>
-                <p className="text-xs text-[#98a2b3]">Payment confirmation</p>
-                <h3 className="text-lg font-bold text-[#101828]">
+                <p className="text-xs text-[#787191]">Payment confirmation</p>
+                <h3 className="text-lg font-bold text-[#1E1248]">
                   Deposit received
                 </h3>
               </div>
@@ -814,15 +1454,15 @@ function PaymentsSection() {
             <div className="mt-4 space-y-3 text-sm">
               {rows.map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-3">
-                  <span className="text-[#667085]">{k}</span>
-                  <strong className="text-right text-[#101828]">{v}</strong>
+                  <span className="text-[#62597F]">{k}</span>
+                  <strong className="text-right text-[#1E1248]">{v}</strong>
                 </div>
               ))}
             </div>
           </div>
 
           <div
-            className={`rounded-[24px] bg-[#101828] p-5 text-white sm:p-6 ${CARD_HOVER}`}
+            className={`rounded-[24px] bg-[#1E1248] p-5 text-white sm:p-6 ${CARD_HOVER}`}
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm font-bold">Calendar notifications</p>
@@ -831,7 +1471,7 @@ function PaymentsSection() {
                   <button
                     key={v}
                     onClick={() => setLead(v)}
-                    className={`rounded-full px-3 py-1.5 transition duration-200 ${lead === v ? "bg-white text-[#101828]" : "text-[#c1c9d5] hover:text-white"}`}
+                    className={`rounded-full px-3 py-1.5 transition duration-200 ${lead === v ? "bg-white text-[#1E1248]" : "text-[#C9BBF5] hover:text-white"}`}
                   >
                     {v}h before
                   </button>
@@ -844,13 +1484,13 @@ function PaymentsSection() {
                   key={`${i}-${lead}`}
                   className="pop-in flex items-start gap-3 rounded-2xl bg-white/10 p-3.5 transition duration-300 hover:bg-white/15"
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#3978f6]">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#6D45D9]">
                     <Icon size={17} />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-[11px] text-[#9dbdff]">{meta}</p>
+                    <p className="text-[11px] text-[#F0B6E4]">{meta}</p>
                     <p className="text-sm font-semibold">{title}</p>
-                    <p className="text-xs text-[#c1c9d5]">{body}</p>
+                    <p className="text-xs text-[#C9BBF5]">{body}</p>
                   </div>
                 </div>
               ))}
@@ -865,6 +1505,13 @@ function PaymentsSection() {
 /* ---------- Page ---------- */
 export default function HomePage() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const customerToken = useCustomerToken();
+  const providerToken = useProviderToken();
+  const account = customerToken
+    ? { href: "/profile", label: "My profile" }
+    : providerToken
+      ? { href: "/dashboard", label: "My dashboard" }
+      : { href: "/profile?mode=register", label: "Sign up" };
 
   useEffect(() => {
     void warmUpBackend();
@@ -872,7 +1519,7 @@ export default function HomePage() {
 
   return (
     <main
-      className={`${GeistSans.className} min-h-screen overflow-x-hidden bg-white text-[#101828] antialiased selection:bg-[#dce9ff] selection:text-[#1749a8]`}
+      className={`${GeistSans.className} min-h-screen overflow-x-hidden bg-white text-[#1E1248] antialiased selection:bg-[#F0B6E4] selection:text-[#1E1248]`}
     >
       <style jsx global>{`
         html {
@@ -917,17 +1564,63 @@ export default function HomePage() {
         .hero-in {
           animation: bk-up 0.7s cubic-bezier(0.4, 0, 0.2, 1) both;
         }
+        .demo-in {
+          animation: bk-up 0.3s ease-out both;
+        }
         .float {
           animation: bk-float 5s ease-in-out infinite;
         }
         .pop-in {
           animation: bk-pop 0.4s cubic-bezier(0.4, 0, 0.2, 1) both;
         }
+        @keyframes bk-roll {
+          to {
+            transform: translateX(-50%);
+          }
+        }
+        @keyframes bk-fade {
+          from {
+            opacity: 0;
+          }
+        }
+        .tide {
+          animation: bk-roll linear infinite;
+        }
+        .step-in {
+          animation: bk-fade 0.7s 0.9s ease-out both;
+        }
+        @keyframes bk-fill {
+          from {
+            transform: scaleX(0);
+          }
+        }
+        .pill-fill {
+          animation: bk-fill 6s linear both;
+        }
+        .neck {
+          width: 22px;
+          height: 64px;
+          margin: 0 -4px;
+          flex: none;
+          background:
+            radial-gradient(circle at 50% 0, transparent 11px, #fdeaf6 11.5px)
+              top / 100% 50% no-repeat,
+            radial-gradient(
+                circle at 50% 100%,
+                transparent 11px,
+                #fdeaf6 11.5px
+              )
+              bottom / 100% 50% no-repeat;
+        }
         @media (prefers-reduced-motion: reduce) {
           html {
             scroll-behavior: auto;
           }
+          .tide,
+          .step-in,
+          .pill-fill,
           .hero-in,
+          .demo-in,
           .float,
           .pop-in {
             animation: none;
@@ -937,15 +1630,15 @@ export default function HomePage() {
 
       {/* Floating navigation */}
       <header className="fixed left-0 right-0 top-3 z-50 px-3 sm:top-5 sm:px-4">
-        <nav className="mx-auto flex max-w-6xl items-center justify-between gap-3 rounded-full border border-white/80 bg-white/90 px-4 py-2.5 shadow-[0_8px_35px_rgba(16,24,40,.08)] backdrop-blur-xl sm:px-7 sm:py-3">
-          <Brand />
+        <nav className="mx-auto flex max-w-6xl items-center justify-between gap-3 rounded-full border border-white/80 bg-white/90 px-4 py-2.5 shadow-[0_8px_35px_rgba(30,18,72,.08)] backdrop-blur-xl sm:px-7 sm:py-3">
+          <Brand href="#" />
           {/* Middle: section anchors only */}
-          <div className="hidden items-center gap-8 md:flex">
+          <div className="hidden items-center gap-6 lg:flex xl:gap-8">
             {NAV.map(([label, href]) => (
               <a
                 key={href}
                 href={href}
-                className="text-[13px] font-medium text-[#667085] transition hover:text-[#101828]"
+                className="text-[13px] font-medium text-[#62597F] transition hover:text-[#1E1248]"
               >
                 {label}
               </a>
@@ -956,29 +1649,25 @@ export default function HomePage() {
             {/* Book a service — desktop only; on mobile it's in the dropdown */}
             <Link
               href="/book"
-              className="hidden items-center gap-1.5 rounded-full border border-[#e5eaf2] bg-white px-4 py-2 text-[13px] font-semibold text-[#3978f6] transition duration-300 hover:-translate-y-0.5 hover:border-[#3978f6] hover:bg-[#f4f8ff] md:inline-flex"
+              className="hidden items-center gap-1.5 rounded-full border border-[#E4DBFB] bg-white px-4 py-2 text-[13px] font-semibold text-[#6D45D9] transition duration-300 hover:-translate-y-0.5 hover:border-[#6D45D9] hover:bg-[#F8F6FC] lg:inline-flex"
             >
               Book a service
             </Link>
 
             {/* TOGGLE COMING SOON <-> LIVE ROUTES: Swap comments below to switch header CTA */}
-            {/* <ComingSoon
-              tone="dark"
-              className="hidden !px-5 !py-2.5 text-[13px] md:inline-flex"
-            /> */}
 
             <ActionLink
               href="/dashboard"
               label="Provider portal"
               tone="dark"
-              className="hidden !px-5 !py-2.5 text-[13px] md:inline-flex"
+              className="!px-5 !py-2.5 text-[13px] max-lg:!hidden"
             />
 
             <button
               onClick={() => setMobileOpen((v) => !v)}
               aria-label="Toggle navigation"
               aria-expanded={mobileOpen}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f4f6f9] text-[#344054] transition duration-300 hover:bg-[#e8f0ff] md:hidden"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-[#F8F6FC] text-[#403563] transition duration-300 hover:bg-[#EFE9FD] lg:hidden"
             >
               <span
                 className={`transition-transform duration-300 ${mobileOpen ? "rotate-90" : ""}`}
@@ -989,13 +1678,13 @@ export default function HomePage() {
           </div>
         </nav>
         {mobileOpen && (
-          <div className="pop-in mx-auto mt-2 max-w-6xl rounded-3xl border border-[#edf0f5] bg-white p-4 shadow-xl md:hidden">
+          <div className="pop-in mx-auto mt-2 max-w-6xl rounded-3xl border border-[#EFE9FD] bg-white p-4 shadow-xl lg:hidden">
             {NAV.map(([label, href]) => (
               <a
                 key={href}
                 href={href}
                 onClick={() => setMobileOpen(false)}
-                className="block rounded-xl px-4 py-3 text-sm font-semibold text-[#475467] hover:bg-[#f7f9fc]"
+                className="block rounded-xl px-4 py-3 text-sm font-semibold text-[#403563] hover:bg-[#F8F6FC]"
               >
                 {label}
               </a>
@@ -1004,7 +1693,7 @@ export default function HomePage() {
             <Link
               href="/book"
               onClick={() => setMobileOpen(false)}
-              className="block rounded-xl px-4 py-3 text-sm font-semibold text-[#3978f6] hover:bg-[#f7f9fc]"
+              className="block rounded-xl px-4 py-3 text-sm font-semibold text-[#6D45D9] hover:bg-[#F8F6FC]"
             >
               Book a service
             </Link>
@@ -1022,18 +1711,18 @@ export default function HomePage() {
       </header>
 
       {/* Hero */}
-      <section className="relative px-5 pb-14 pt-28 sm:px-8 sm:pb-24 sm:pt-44">
-        <div className="pointer-events-none absolute -right-40 top-20 h-[500px] w-[500px] rounded-full bg-[#f1f6ff] blur-3xl" />
-        <div className="relative mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-[1.03fr_.97fr] lg:gap-5">
+      <section className="relative px-5 pb-6 pt-28 sm:px-8 sm:pb-8 sm:pt-36 lg:pt-44">
+        <div className="pointer-events-none absolute -right-40 top-20 h-[500px] w-[500px] rounded-full bg-[#FDEAF6] blur-3xl" />
+        <div className="relative mx-auto grid max-w-6xl items-center gap-10 md:grid-cols-2 md:gap-6 lg:grid-cols-[1.03fr_.97fr] lg:gap-5">
           <div className="hero-in max-w-xl">
-            <div className="inline-flex items-center rounded-full border border-[#e7edf7] bg-white px-3.5 py-2 text-xs font-semibold text-[#475467] shadow-sm">
+            <div className="inline-flex items-center rounded-full border border-[#E4DBFB] bg-white px-3.5 py-2 text-xs font-semibold text-[#403563] shadow-sm">
               A simpler way to make time
             </div>
-            <h1 className="mt-6 text-[clamp(2.6rem,10vw,5.6rem)] font-semibold leading-[1] tracking-[-.06em] text-[#101828] sm:mt-7 sm:tracking-[-.075em]">
+            <h1 className="mt-6 text-[clamp(2.4rem,11vw,4.5rem)] font-semibold leading-[1] md:text-[3.25rem] lg:text-[clamp(4rem,6.5vw,5.6rem)] tracking-[-.06em] text-[#1E1248] sm:mt-7 sm:tracking-[-.075em]">
               Good things happen when you{" "}
-              <span className="text-[#3978f6]">book it.</span>
+              <span className="text-[#6D45D9]">book it.</span>
             </h1>
-            <p className="mt-5 max-w-lg text-base leading-7 text-[#667085] sm:mt-6 sm:text-lg sm:leading-8">
+            <p className="mt-5 max-w-lg text-base leading-7 text-[#62597F] sm:mt-6 sm:text-lg sm:leading-8">
               Bookit makes it easier for people to find the services they need
               and for service providers to manage the time they have.
             </p>
@@ -1045,31 +1734,31 @@ export default function HomePage() {
                 className="w-full sm:w-auto"
               />
               <Link
-                href="/profile"
-                className="inline-flex w-full items-center justify-center rounded-full border border-[#dfe5ee] bg-white px-6 py-3.5 text-sm font-semibold text-[#101828] transition hover:border-[#3978f6] hover:text-[#3978f6] sm:w-auto"
+                href={account.href}
+                className="inline-flex w-full items-center justify-center rounded-full border border-[#E4DBFB] bg-white px-6 py-3.5 text-sm font-semibold text-[#1E1248] transition hover:border-[#6D45D9] hover:text-[#6D45D9] sm:w-auto"
               >
-                My profile
+                {account.label}
               </Link>
               {/*
               <ComingSoon className="w-full sm:w-auto" />
               */}
             </div>
-            <div className="mt-10 flex items-center gap-5 border-t border-[#edf0f5] pt-6">
+            <div className="mt-10 flex items-center gap-5 border-t border-[#EFE9FD] pt-6">
               <div className="flex -space-x-2">
-                {["#f0c6a4", "#a9c5e8", "#d6b6a1"].map((color, i) => (
+                {["#F0B6E4", "#C9BBF5", "#FDEAF6"].map((color, i) => (
                   <span
                     key={i}
-                    className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-[#344054] transition duration-300 hover:-translate-y-1 hover:-rotate-12"
+                    className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white text-[10px] font-bold text-[#403563] transition duration-300 hover:-translate-y-1 hover:-rotate-12"
                     style={{ background: color }}
                   >
                     {["T", "M", "A"][i]}
                   </span>
                 ))}
               </div>
-              <p className="text-xs leading-5 text-[#98a2b3]">
+              <p className="text-xs leading-5 text-[#787191]">
                 One link. Clear availability.
                 <br />
-                <span className="font-semibold text-[#667085]">
+                <span className="font-semibold text-[#62597F]">
                   Less admin, more doing.
                 </span>
               </p>
@@ -1083,13 +1772,13 @@ export default function HomePage() {
               <CalendarIllustration />
             </div>
             <div
-              className="float absolute bottom-2 left-2 hidden rounded-2xl border border-white bg-white/90 px-4 py-3 shadow-[0_12px_35px_rgba(16,24,40,.08)] backdrop-blur sm:block"
+              className="float absolute bottom-2 left-2 hidden rounded-2xl border border-white bg-white/90 px-4 py-3 shadow-[0_12px_35px_rgba(30,18,72,.08)] backdrop-blur sm:block"
               style={{ animationDelay: "1s" }}
             >
-              <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#98a2b3]">
+              <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#787191]">
                 The Bookit difference
               </p>
-              <p className="mt-1 text-sm font-bold text-[#101828]">
+              <p className="mt-1 text-sm font-bold text-[#1E1248]">
                 Your time, made simpler.
               </p>
             </div>
@@ -1098,7 +1787,8 @@ export default function HomePage() {
       </section>
 
       {/* Value strip */}
-      <section className="border-y border-[#edf0f5] bg-[#fbfcfe] px-5 py-7 sm:px-8">
+      <Tide />
+      <section className="bg-[#FDEAF6] px-5 pb-10 pt-4 sm:px-8">
         <div className="mx-auto grid max-w-6xl gap-5 sm:grid-cols-3 sm:gap-8">
           {[
             [
@@ -1122,12 +1812,12 @@ export default function HomePage() {
               delay={i * 100}
               className="group flex items-start gap-4"
             >
-              <span className="inline-block pt-0.5 text-xs font-bold tracking-widest text-[#3978f6] transition duration-300 group-hover:-rotate-12 group-hover:scale-125">
+              <span className="inline-block pt-0.5 text-xs font-bold tracking-widest text-[#6D45D9] transition duration-300 group-hover:-rotate-12 group-hover:scale-125">
                 {n}
               </span>
               <div>
-                <h3 className="text-sm font-bold text-[#101828]">{title}</h3>
-                <p className="mt-1 text-xs leading-5 text-[#98a2b3]">{desc}</p>
+                <h3 className="text-sm font-bold text-[#1E1248]">{title}</h3>
+                <p className="mt-1 text-xs leading-5 text-[#62597F]">{desc}</p>
               </div>
             </Reveal>
           ))}
@@ -1137,7 +1827,7 @@ export default function HomePage() {
       {/* How it works */}
       <section
         id="how-it-works"
-        className="scroll-mt-28 px-5 py-20 sm:px-8 sm:py-28"
+        className="scroll-mt-24 px-4 py-16 sm:px-8 md:py-20 lg:py-28"
       >
         <div className="mx-auto max-w-6xl">
           <Reveal className="mx-auto max-w-2xl text-center">
@@ -1145,61 +1835,21 @@ export default function HomePage() {
             <h2 className={H2}>
               From searching to scheduled. Without the back-and-forth.
             </h2>
-            <p className="mt-5 text-base leading-7 text-[#667085]">
+            <p className="mt-5 text-base leading-7 text-[#62597F]">
               Whether you are booking an appointment or running a service
               business, the process should feel straightforward.
             </p>
           </Reveal>
-          <div className="mt-12 grid gap-5 sm:mt-14 md:grid-cols-3">
-            {[
-              {
-                n: "01",
-                title: "Discover",
-                text: "Explore services, compare options and find a provider who fits your needs.",
-                icon: <Search size={20} />,
-              },
-              {
-                n: "02",
-                title: "Book",
-                text: "Choose a service, pick an available time and send your booking in a few steps.",
-                icon: <CalendarDays size={20} />,
-              },
-              {
-                n: "03",
-                title: "Stay in sync",
-                text: "Keep appointment details clear, with fewer messages and fewer missed details.",
-                icon: <Clock3 size={20} />,
-              },
-            ].map((item, i) => (
-              <Reveal key={item.n} delay={i * 120}>
-                <div
-                  className={`group h-full rounded-[24px] border border-[#edf0f5] bg-white p-6 sm:p-7 ${CARD_HOVER}`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#eff5ff] text-[#3978f6] transition duration-500 group-hover:rotate-[360deg] group-hover:bg-[#3978f6] group-hover:text-white">
-                      {item.icon}
-                    </span>
-                    <span className="text-xs font-bold tracking-widest text-[#c2cbd8]">
-                      {item.n}
-                    </span>
-                  </div>
-                  <h3 className="mt-8 text-xl font-bold tracking-[-.5px] text-[#101828]">
-                    {item.title}
-                  </h3>
-                  <p className="mt-3 text-sm leading-6 text-[#667085]">
-                    {item.text}
-                  </p>
-                </div>
-              </Reveal>
-            ))}
-          </div>
+          <Reveal delay={120} className="mt-12 sm:mt-14">
+            <Deck items={STEPS} height="h-[26rem] sm:h-96" />
+          </Reveal>
         </div>
       </section>
 
       {/* Booking demo */}
       <section
         id="booking"
-        className="scroll-mt-24 bg-[#f8faff] px-5 py-20 sm:px-8 sm:py-28"
+        className="scroll-mt-24 bg-[#F8F6FC] px-4 py-16 sm:px-8 md:py-20 lg:py-28"
       >
         <div className="mx-auto max-w-6xl">
           <Reveal className="mb-10 flex flex-col justify-between gap-5 md:flex-row md:items-end">
@@ -1208,12 +1858,12 @@ export default function HomePage() {
               <h2 className={H2}>
                 Your next appointment is a few clicks away.
               </h2>
-              <p className="mt-4 text-sm leading-7 text-[#667085] sm:text-base">
+              <p className="mt-4 text-sm leading-7 text-[#62597F] sm:text-base">
                 Explore a sample provider booking page. Choose a service, date
-                and time, then submit a demo booking.
+                and time, then walk through a demo deposit.
               </p>
             </div>
-            <span className="inline-flex w-fit items-center gap-2 rounded-full border border-[#e5ebf4] bg-white px-4 py-2 text-xs font-semibold text-[#667085]">
+            <span className="inline-flex w-fit items-center gap-2 rounded-full border border-[#E4DBFB] bg-white px-4 py-2 text-xs font-semibold text-[#62597F]">
               <span className="h-2 w-2 animate-pulse rounded-full bg-[#27ae70]" />{" "}
               Interactive sample
             </span>
@@ -1230,7 +1880,7 @@ export default function HomePage() {
       {/* Providers */}
       <section
         id="for-providers"
-        className="scroll-mt-24 px-5 py-20 sm:px-8 sm:py-28"
+        className="scroll-mt-24 px-4 py-16 sm:px-8 md:py-20 lg:py-28"
       >
         <div className="mx-auto grid max-w-6xl items-center gap-14 lg:grid-cols-2 lg:gap-12">
           <Reveal>
@@ -1238,41 +1888,30 @@ export default function HomePage() {
             <h2 className={`${H2} leading-tight`}>
               Spend less time coordinating. More time doing what you do best.
             </h2>
-            <p className="mt-5 max-w-lg text-base leading-7 text-[#667085]">
+            <p className="mt-5 max-w-lg text-base leading-7 text-[#62597F]">
               Bookit is being built to give service providers one clear place to
               present their services, manage availability and keep bookings
               organised.
             </p>
-            <div className="mt-8 space-y-5">
-              {[
-                [
-                  "Your services, your rules",
-                  "Set what you offer, how long it takes and how customers can book.",
-                ],
-                [
-                  "A clearer schedule",
-                  "See requests and upcoming appointments without digging through chats.",
-                ],
-                [
-                  "A booking link you can share",
-                  "Give customers a direct route to your services and availability.",
-                ],
-              ].map(([title, desc]) => (
-                <div key={title} className="group flex gap-4">
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#edf4ff] text-[#3978f6] transition duration-500 group-hover:rotate-[360deg] group-hover:bg-[#3978f6] group-hover:text-white">
-                    <Check size={14} />
-                  </span>
-                  <div>
-                    <h3 className="text-sm font-bold text-[#101828]">
-                      {title}
-                    </h3>
-                    <p className="mt-1 text-sm leading-6 text-[#667085]">
-                      {desc}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <AutoAccordion
+              items={[
+                {
+                  Icon: Check,
+                  title: "Your services, your rules",
+                  desc: "Set what you offer, how long it takes and how customers can book.",
+                },
+                {
+                  Icon: Check,
+                  title: "A clearer schedule",
+                  desc: "See requests and upcoming appointments without digging through chats.",
+                },
+                {
+                  Icon: Check,
+                  title: "A booking link you can share",
+                  desc: "Give customers a direct route to your services and availability.",
+                },
+              ]}
+            />
             {/* TOGGLE COMING SOON <-> LIVE ROUTES: Swap comments below for provider section CTA */}
             <ActionLink
               href="/dashboard"
@@ -1283,29 +1922,29 @@ export default function HomePage() {
             {/*
             <ComingSoon tone="dark" className="mt-9 w-full sm:w-auto" />
             */}
-            <p className="mt-3 text-xs text-[#98a2b3]">
+            <p className="mt-3 text-xs text-[#787191]">
               Questions? Text{" "}
               <a
                 href={PHONE_HREF}
-                className="font-semibold text-[#3978f6] hover:underline"
+                className="font-semibold text-[#6D45D9] hover:underline"
               >
                 {PHONE}
               </a>
             </p>
           </Reveal>
           <Reveal delay={150} className="relative">
-            <div className="rounded-[30px] bg-[#f4f7fc] p-4 sm:p-8">
+            <div className="rounded-[30px] bg-[#FDEAF6] p-4 sm:p-8">
               <div
-                className={`rounded-[22px] border border-[#e8edf5] bg-white p-5 shadow-[0_18px_50px_rgba(16,24,40,.06)] sm:p-7 ${CARD_HOVER}`}
+                className={`rounded-[22px] border border-[#E4DBFB] bg-white p-5 shadow-[0_18px_50px_rgba(30,18,72,.06)] sm:p-7 ${CARD_HOVER}`}
               >
-                <div className="flex items-center justify-between gap-3 border-b border-[#edf0f5] pb-5">
+                <div className="flex items-center justify-between gap-3 border-b border-[#EFE9FD] pb-5">
                   <div>
-                    <p className="text-xs text-[#98a2b3]">Provider workspace</p>
-                    <h3 className="mt-1 text-lg font-bold text-[#101828]">
+                    <p className="text-xs text-[#787191]">Provider workspace</p>
+                    <h3 className="mt-1 text-lg font-bold text-[#1E1248]">
                       Your week at a glance
                     </h3>
                   </div>
-                  <span className="rounded-full bg-[#eff5ff] px-3 py-1.5 text-[11px] font-bold text-[#3978f6]">
+                  <span className="rounded-full bg-[#EFE9FD] px-3 py-1.5 text-[11px] font-bold text-[#6D45D9]">
                     Preview
                   </span>
                 </div>
@@ -1316,10 +1955,10 @@ export default function HomePage() {
                   ].map(([label, value]) => (
                     <div
                       key={label}
-                      className="rounded-2xl bg-[#f8faff] p-4 transition duration-300 hover:-translate-y-0.5 hover:bg-[#edf4ff]"
+                      className="rounded-2xl bg-[#F8F6FC] p-4 transition duration-300 hover:-translate-y-0.5 hover:bg-[#EFE9FD]"
                     >
-                      <p className="text-xs text-[#98a2b3]">{label}</p>
-                      <p className="mt-2 text-3xl font-semibold tracking-[-1px] text-[#101828]">
+                      <p className="text-xs text-[#787191]">{label}</p>
+                      <p className="mt-2 text-3xl font-semibold tracking-[-1px] text-[#1E1248]">
                         {value}
                       </p>
                     </div>
@@ -1327,10 +1966,10 @@ export default function HomePage() {
                 </div>
                 <div className="mt-6">
                   <div className="mb-3 flex items-center justify-between">
-                    <p className="text-sm font-bold text-[#101828]">
+                    <p className="text-sm font-bold text-[#1E1248]">
                       Upcoming bookings
                     </p>
-                    <span className="text-xs text-[#3978f6]">
+                    <span className="text-xs text-[#6D45D9]">
                       View schedule
                     </span>
                   </div>
@@ -1341,17 +1980,17 @@ export default function HomePage() {
                   ].map(([time, title, initials], i) => (
                     <div
                       key={time}
-                      className="group flex items-center gap-3 border-t border-[#f0f2f6] py-4 transition duration-200 hover:bg-[#fafcff]"
+                      className="group flex items-center gap-3 border-t border-[#EFE9FD] py-4 transition duration-200 hover:bg-[#F8F6FC]"
                     >
-                      <span className="w-12 text-xs font-bold text-[#667085]">
+                      <span className="w-12 text-xs font-bold text-[#62597F]">
                         {time}
                       </span>
                       <span
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition duration-300 group-hover:-rotate-12 group-hover:scale-110 ${i === 0 ? "bg-[#edf4ff] text-[#3978f6]" : i === 1 ? "bg-[#f3edff] text-[#7955c7]" : "bg-[#fff3e8] text-[#bd763b]"}`}
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition duration-300 group-hover:-rotate-12 group-hover:scale-110 ${i === 0 ? "bg-[#EFE9FD] text-[#6D45D9]" : i === 1 ? "bg-[#FDEAF6] text-[#1E1248]" : "bg-[#C9BBF5] text-[#1E1248]"}`}
                       >
                         {initials}
                       </span>
-                      <span className="flex-1 text-xs font-semibold text-[#344054]">
+                      <span className="flex-1 text-xs font-semibold text-[#403563]">
                         {title}
                       </span>
                       <span className="h-2 w-2 rounded-full bg-[#27ae70]" />
@@ -1360,9 +1999,9 @@ export default function HomePage() {
                 </div>
               </div>
             </div>
-            <div className="float absolute -bottom-6 left-3 rounded-2xl border border-[#e8edf5] bg-white px-4 py-3 shadow-lg sm:-left-5">
-              <p className="text-[10px] text-[#98a2b3]">A little less admin</p>
-              <p className="mt-0.5 text-sm font-bold text-[#101828]">
+            <div className="float absolute -bottom-6 left-3 rounded-2xl border border-[#E4DBFB] bg-white px-4 py-3 shadow-lg sm:-left-5">
+              <p className="text-[10px] text-[#787191]">A little less admin</p>
+              <p className="mt-0.5 text-sm font-bold text-[#1E1248]">
                 A lot more clarity.
               </p>
             </div>
@@ -1370,16 +2009,35 @@ export default function HomePage() {
         </div>
       </section>
 
+      <section
+        id="testimonials"
+        className="scroll-mt-24 px-4 py-16 sm:px-8 md:py-20 lg:py-28"
+      >
+        <Reveal className="mx-auto max-w-2xl text-center">
+          <p className={EYEBROW}>Testimonials</p>
+          <h2 className={H2}>Made for people who work by appointment.</h2>
+          <p className="mt-5 text-base leading-7 text-[#62597F]">
+            From lessons to locs, one link keeps the day running.
+          </p>
+        </Reveal>
+        <Reveal delay={120} className="mt-10 sm:mt-14">
+          <Deck items={TESTIMONIALS} height="h-[30rem] sm:h-96" />
+        </Reveal>
+        <p className="mt-3 text-center text-xs text-[#787191]">
+          Sample stories, shown for preview.
+        </p>
+      </section>
+
       {/* CTA */}
-      <section className="px-5 pb-16 pt-6 sm:px-8 sm:pb-24">
-        <Reveal className="mx-auto max-w-6xl overflow-hidden rounded-[30px] bg-[#101828] px-6 py-14 text-center text-white sm:px-12 sm:py-20">
-          <p className="text-xs font-bold uppercase tracking-[.18em] text-[#9dbdff]">
+      <section className="px-5 pb-6 pt-6 sm:px-8 sm:pb-10">
+        <Reveal className="mx-auto max-w-6xl overflow-hidden rounded-[30px] bg-gradient-to-br from-[#FDEAF6] via-[#F6D0EE] to-[#C9BBF5] px-6 py-14 text-center text-[#1E1248] sm:px-12 sm:py-20">
+          <p className="text-xs font-bold uppercase tracking-[.18em] text-[#5632B8]">
             Make time for what matters
           </p>
-          <h2 className="mx-auto mt-5 max-w-2xl text-3xl font-semibold tracking-[-.055em] sm:text-5xl">
+          <h2 className="mx-auto mt-5 max-w-2xl text-balance text-3xl font-semibold leading-[1.1] tracking-[-.055em] sm:text-4xl lg:text-5xl">
             Less arranging. More getting things done.
           </h2>
-          <p className="mx-auto mt-5 max-w-xl text-sm leading-7 text-[#c1c9d5] sm:text-base">
+          <p className="mx-auto mt-5 max-w-xl text-sm leading-7 text-[#403563] sm:text-base">
             Bookit brings service providers and the people looking for them a
             little closer together.
           </p>
@@ -1404,7 +2062,7 @@ export default function HomePage() {
 
             <a
               href={PHONE_HREF}
-              className="group inline-flex items-center gap-2 text-sm font-semibold text-[#c1c9d5] transition hover:text-white"
+              className="group inline-flex items-center gap-2 text-sm font-semibold text-[#403563] transition hover:text-[#5632B8]"
             >
               <Phone
                 size={15}
@@ -1416,24 +2074,28 @@ export default function HomePage() {
         </Reveal>
       </section>
 
-      <footer className="border-t border-[#edf0f5] px-5 py-8 sm:px-8">
+      <Tide />
+      <footer className="bg-[#FDEAF6] px-5 pb-8 pt-4 sm:px-8">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 text-center sm:flex-row sm:text-left">
-          <Brand />
-          <p className="text-xs text-[#98a2b3]">
+          <Brand href="#" />
+          <p className="text-xs text-[#62597F]">
             © 2026 Bookit. Make time for what matters.
           </p>
-          <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs font-medium text-[#667085]">
+          <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs font-medium text-[#62597F]">
             {/* TOGGLE COMING SOON <-> LIVE ROUTES: Comment/uncomment footer links below */}
-            <Link href="/book" className="transition hover:text-[#3978f6]">
+            <Link href="/book" className="transition hover:text-[#6D45D9]">
               Book a service
             </Link>
-            <Link href="/profile" className="transition hover:text-[#3978f6]">
-              Customer profile
+            <Link
+              href={account.href}
+              className="transition hover:text-[#6D45D9]"
+            >
+              {account.label}
             </Link>
-            <Link href="/dashboard" className="transition hover:text-[#3978f6]">
+            <Link href="/dashboard" className="transition hover:text-[#6D45D9]">
               Provider portal
             </Link>
-            <a href={PHONE_HREF} className="transition hover:text-[#3978f6]">
+            <a href={PHONE_HREF} className="transition hover:text-[#6D45D9]">
               Contact: {PHONE}
             </a>
           </div>

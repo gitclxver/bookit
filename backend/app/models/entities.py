@@ -19,9 +19,11 @@ class Provider(Base):
     phone: Mapped[str | None] = mapped_column(String(40))
     description: Mapped[str | None] = mapped_column(Text)
     location: Mapped[str | None] = mapped_column(String(180))
+    maps_url: Mapped[str | None] = mapped_column(String(500))
     timezone: Mapped[str] = mapped_column(String(64), default="Africa/Windhoek", nullable=False)
     currency: Mapped[str] = mapped_column(String(3), default="NAD", nullable=False)
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    awaiting_verification: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -38,6 +40,7 @@ class Provider(Base):
     )
 
     payment_methods = relationship("PaymentMethod", back_populates="provider", cascade="all, delete-orphan")
+    discounts = relationship("Discount", cascade="all, delete-orphan", order_by="Discount.id")
 
 
 class Customer(Base):
@@ -50,8 +53,21 @@ class Customer(Base):
     phone: Mapped[str | None] = mapped_column(String(40), index=True)
     password_hash: Mapped[str | None] = mapped_column(String(255))
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    awaiting_verification: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Admin(Base):
+    __tablename__ = "admins"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_super: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 class Service(Base):
@@ -83,10 +99,34 @@ class Service(Base):
         """Service-specific override if set, otherwise the provider's default rule."""
         return self.rule_override or self.provider.rules
 
+    @property
+    def discounts(self) -> "list[Discount]":
+        return [d for d in self.provider.discounts if d.is_active and d.service_id in {None, self.id}]
+
     __table_args__ = (
         CheckConstraint("pricing_type IN ('FIXED', 'HOURLY')", name="ck_service_pricing_type"),
         CheckConstraint("price > 0", name="ck_service_price_positive"),
         CheckConstraint("duration_minutes > 0", name="ck_service_duration_positive"),
+    )
+
+
+class Discount(Base):
+    __tablename__ = "discounts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider_id: Mapped[int] = mapped_column(ForeignKey("providers.id", ondelete="CASCADE"), index=True)
+    service_id: Mapped[int | None] = mapped_column(ForeignKey("services.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    min_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    percent: Mapped[int] = mapped_column(Integer, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("kind IN ('GROUP', 'SESSIONS')", name="ck_discount_kind"),
+        CheckConstraint("percent BETWEEN 1 AND 90", name="ck_discount_percent"),
+        CheckConstraint("min_quantity >= 2 AND max_quantity >= min_quantity", name="ck_discount_quantity"),
     )
 
 
@@ -226,14 +266,27 @@ class Booking(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     notes: Mapped[str | None] = mapped_column(Text)
     cancellation_reason: Mapped[str | None] = mapped_column(Text)
+    people: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
+    discount_name: Mapped[str | None] = mapped_column(String(80))
+    discount_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0, server_default="0", nullable=False)
+    series_id: Mapped[int | None] = mapped_column(ForeignKey("bookings.id"), index=True)
+    session_number: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
+    session_count: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
     rescheduled_from_id: Mapped[int | None] = mapped_column(ForeignKey("bookings.id"))
     idempotency_key: Mapped[str | None] = mapped_column(String(100))
+    contact_email: Mapped[str | None] = mapped_column(String(255))
+    contact_email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    contact_email_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    contact_email_sends: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
+    provider = relationship("Provider")
     customer = relationship("Customer")
     service = relationship("Service")
     payments = relationship("Payment", back_populates="booking", cascade="all, delete-orphan")
+    series = relationship("Booking", foreign_keys=[series_id], remote_side=[id], back_populates="sessions")
+    sessions = relationship("Booking", foreign_keys=[series_id], back_populates="series", order_by="Booking.session_number")
 
     __table_args__ = (
         CheckConstraint("duration_minutes > 0", name="ck_booking_duration"),
@@ -241,13 +294,69 @@ class Booking(Base):
         UniqueConstraint("provider_id", "idempotency_key", name="uq_booking_provider_idempotency"),
     )
 
+    @property
+    def provider_name(self) -> str:
+        return self.provider.business_name
+
+    @property
+    def provider_username(self) -> str:
+        return self.provider.username
+
+    @property
+    def series_reference(self) -> str | None:
+        return self.series.reference if self.series_id else None
+
+    @property
+    def email_title(self) -> str:
+        extras = []
+        if self.series_id: extras.append(f"session {self.session_number} of {self.session_count}")
+        elif self.session_count > 1: extras.append(f"{self.session_count} sessions")
+        if self.people > 1: extras.append(f"{self.people} people")
+        return f"{self.service_name} ({', '.join(extras)})" if extras else self.service_name
+
+    @property
+    def customer_name(self) -> str:
+        return f"{self.customer.first_name} {self.customer.last_name}".strip()
+
+    @property
+    def customer_phone(self) -> str | None:
+        return self.customer.phone
+
+    @property
+    def amount_paid(self) -> Decimal:
+        return sum(
+            (p.amount - p.refunded_amount for p in self.payments if p.status in {"VERIFIED", "REFUNDED"}),
+            Decimal("0.00"),
+        )
+
+    def refresh_payment_status(self) -> None:
+        paid = self.amount_paid
+        statuses = {p.status for p in self.payments}
+        if paid > 0 and paid >= self.total_price: self.payment_status = "PAID"
+        elif self.deposit_required > 0 and paid >= self.deposit_required: self.payment_status = "DEPOSIT_PAID"
+        elif "AWAITING_VERIFICATION" in statuses: self.payment_status = "AWAITING_VERIFICATION"
+        elif paid > 0: self.payment_status = "PARTIALLY_PAID"
+        elif "REFUNDED" in statuses: self.payment_status = "REFUNDED"
+        elif "REJECTED" in statuses: self.payment_status = "REJECTED"
+        else: self.payment_status = "UNPAID"
+        for session in self.sessions: session.payment_status = self.payment_status
+
+    def sync_sessions(self) -> None:
+        ended = self.status in {"CANCELLED", "REJECTED"}
+        for session in self.sessions:
+            if session.status in {"PENDING_PAYMENT", "PENDING_CONFIRMATION"} and self.status != "COMPLETED":
+                session.status, session.expires_at = self.status, self.expires_at
+            elif ended and session.status == "CONFIRMED":
+                session.status = "CANCELLED"
+            if ended and session.status == self.status: session.cancellation_reason = self.cancellation_reason
+
 
 class Payment(Base):
     __tablename__ = "payments"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     booking_id: Mapped[int] = mapped_column(ForeignKey("bookings.id", ondelete="CASCADE"), index=True)
-    payment_method_id: Mapped[int] = mapped_column(ForeignKey("payment_methods.id"))
+    payment_method_id: Mapped[int | None] = mapped_column(ForeignKey("payment_methods.id"))
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     reference: Mapped[str | None] = mapped_column(String(120))

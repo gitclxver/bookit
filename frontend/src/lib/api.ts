@@ -1,4 +1,9 @@
 import type {
+  Discount,
+  DiscountInput,
+  Admin,
+  AdminBooking,
+  AdminUser,
   ApiHomeStatus,
   AuditLog,
   AvailabilityExceptionInput,
@@ -12,16 +17,21 @@ import type {
   BookingTrack,
   CustomerBookingCreateInput,
   CustomerLoginInput,
+  CustomerProfileHint,
+  CustomerUpdate,
+  CustomerUpdated,
   CustomerRegisterInput,
   ExpireBookingsResult,
   HealthStatus,
   Notification,
+  Page,
   Payment,
   PaymentMethod,
   PaymentMethodInput,
   PaymentMethodPublic,
   PaymentSubmitInput,
   Provider,
+  ProviderCard,
   ProviderUpdate,
   PublicAvailability,
   PublicProvider,
@@ -252,6 +262,36 @@ export const api = {
     );
   },
 
+  async allProviders() {
+    const items: ProviderCard[] = [];
+    let total = 0;
+    do {
+      const page = await request<Page<ProviderCard>>(
+        `/public/providers?limit=100&offset=${items.length}`,
+      );
+      if (page.items.length === 0) break;
+      items.push(...page.items);
+      total = page.total;
+    } while (items.length < total);
+    return items;
+  },
+
+  discounts(token: string) {
+    return request<Discount[]>("/discounts", { token });
+  },
+
+  saveDiscount(token: string, id: number | null, body: DiscountInput) {
+    return request<Discount>(id ? `/discounts/${id}` : "/discounts", {
+      method: id ? "PUT" : "POST",
+      token,
+      body,
+    });
+  },
+
+  deleteDiscount(token: string, id: number) {
+    return request<void>(`/discounts/${id}`, { method: "DELETE", token });
+  },
+
   services(token: string) {
     return request<Service[]>("/services", { token });
   },
@@ -305,6 +345,13 @@ export const api = {
       method: "POST",
       token,
       body,
+    });
+  },
+
+  removeException(token: string, date: string) {
+    return request<void>(`/availability/exceptions/${date}`, {
+      method: "DELETE",
+      token,
     });
   },
 
@@ -382,11 +429,13 @@ export const api = {
     username: string,
     body: BookingCreateInput,
     idempotencyKey: string,
+    providerToken?: string,
   ) {
     return request<Booking>(
       `/public/providers/${encodeURIComponent(username.trim().toLowerCase())}/bookings`,
       {
         method: "POST",
+        token: providerToken,
         body,
         headers: { "Idempotency-Key": idempotencyKey },
       },
@@ -422,6 +471,32 @@ export const api = {
     return request<BookingTrack>(
       `/public/bookings/${encodeURIComponent(reference.trim().toUpperCase())}`,
     );
+  },
+
+  setBookingEmail(reference: string, email?: string) {
+    return request<BookingTrack>(
+      `/public/bookings/${encodeURIComponent(reference)}/email`,
+      { method: "POST", body: { email: email ?? null } },
+    );
+  },
+
+  verifyBookingEmail(token: string) {
+    return request<BookingTrack>("/public/booking-email/verify", {
+      method: "POST",
+      body: { token },
+    });
+  },
+
+  customerMe(token: string) {
+    return request<CustomerProfileHint>("/customers/me", { token });
+  },
+
+  updateCustomer(token: string, changes: CustomerUpdate) {
+    return request<CustomerUpdated>("/customers/me", {
+      method: "PATCH",
+      token,
+      body: changes,
+    });
   },
 
   customerBookings(token: string) {
@@ -488,6 +563,14 @@ export const api = {
     );
   },
 
+  recordCash(token: string, bookingId: number, amount: number, note: string) {
+    return request<Payment>(`/bookings/${bookingId}/cash`, {
+      method: "POST",
+      token,
+      body: { amount, note: note || null },
+    });
+  },
+
   verifyPayment(
     token: string,
     id: number,
@@ -541,6 +624,67 @@ export const api = {
 
   auditLogs(token: string) {
     return request<AuditLog[]>("/audit-logs", { token });
+  },
+
+  adminLogin(body: { email: string; password: string }) {
+    return request<TokenResponse>("/auth/admin/login", {
+      method: "POST",
+      body,
+    });
+  },
+
+  adminMe(token: string) {
+    return request<Admin>("/admin/me", { token });
+  },
+
+  adminUsers(
+    token: string,
+    role: "provider" | "customer",
+    q: string,
+    offset: number,
+  ) {
+    const params = new URLSearchParams({ role, q, offset: String(offset) });
+    return request<Page<AdminUser>>(`/admin/users?${params.toString()}`, {
+      token,
+    });
+  },
+
+  adminBookings(token: string, q: string, offset: number) {
+    const params = new URLSearchParams({ q, offset: String(offset) });
+    return request<Page<AdminBooking>>(`/admin/bookings?${params.toString()}`, {
+      token,
+    });
+  },
+
+  adminSetPassword(
+    token: string,
+    role: "provider" | "customer" | "admin",
+    id: number,
+    password: string,
+  ) {
+    return request<{ updated: boolean }>(`/admin/users/${role}/${id}/password`, {
+      method: "POST",
+      token,
+      body: { password },
+    });
+  },
+
+  adminSendResetLink(token: string, role: "provider" | "customer", id: number) {
+    return request<{ message: string }>(
+      `/admin/users/${role}/${id}/reset-link`,
+      { method: "POST", token },
+    );
+  },
+
+  admins(token: string) {
+    return request<Admin[]>("/admin/admins", { token });
+  },
+
+  createAdmin(
+    token: string,
+    body: { name: string; email: string; password: string; is_super: boolean },
+  ) {
+    return request<Admin>("/admin/admins", { method: "POST", token, body });
   },
 
   expirePendingBookings(jobSecret: string) {

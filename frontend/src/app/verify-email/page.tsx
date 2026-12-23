@@ -1,13 +1,21 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { CheckCircle2, MailCheck, ShieldAlert } from "lucide-react";
+import { CheckCircle2, LogIn, Mail, MailCheck, ShieldAlert } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import PublicNav from "@/components/customer/public-nav";
+import {
+  getCustomerHint,
+  getCustomerToken,
+  saveCustomerSession,
+} from "@/lib/customer-session";
+import { announceEmailVerified } from "@/lib/email-verified";
+import BrandLoader from "@/components/ui/brand-loader";
+import AuthLayout from "@/components/ui/auth-layout";
 
 function VerifyEmailContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const token = searchParams.get("token") ?? "";
 
@@ -30,6 +38,19 @@ function VerifyEmailContent() {
         setRole(res.role);
         setEmail(res.email);
         setStatus("verified");
+        const customerToken = getCustomerToken();
+        const hint = getCustomerHint();
+        if (
+          res.role === "customer" &&
+          customerToken &&
+          hint?.email.toLowerCase() === res.email.toLowerCase()
+        ) {
+          saveCustomerSession(customerToken, {
+            ...hint,
+            awaiting_verification: false,
+          });
+        }
+        announceEmailVerified();
       })
       .catch((caught) => {
         if (!active) return;
@@ -45,11 +66,27 @@ function VerifyEmailContent() {
     };
   }, [token]);
 
+  useEffect(() => {
+    if (status !== "verified") return;
+    const id = setTimeout(
+      () => router.replace(role === "provider" ? "/dashboard" : "/profile"),
+      2000,
+    );
+    return () => clearTimeout(id);
+  }, [status, role, router]);
+
   return (
-    <div className="min-h-screen bg-slate-50">
-      <PublicNav />
-      <main className="mx-auto flex max-w-lg items-center justify-center px-4 py-16">
-        <div className="w-full rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+    <AuthLayout
+      eyebrow="Almost there"
+      heading="One quick check, then you are in."
+      points={[
+        { Icon: Mail, text: "Open the email we sent" },
+        { Icon: MailCheck, text: "Follow the link inside" },
+        { Icon: LogIn, text: "Your account opens" },
+      ]}
+      centered
+    >
+      <div className="text-center">
           {status === "verifying" && (
             <>
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
@@ -79,7 +116,7 @@ function VerifyEmailContent() {
               <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
                 <Link
                   href={role === "provider" ? "/dashboard" : "/profile"}
-                  className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
+                  className="rounded-full bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
                 >
                   {role === "provider"
                     ? "Open Provider Dashboard"
@@ -99,39 +136,33 @@ function VerifyEmailContent() {
               </h1>
               <p className="mt-2 text-sm text-red-700">{message}</p>
               <p className="mt-2 text-xs text-slate-500">
-                Sign in to request a new confirmation email from your settings
-                or profile.
+                Sign in and choose Resend link to get a new confirmation email.
               </p>
               <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
                 <Link
                   href="/dashboard"
-                  className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  className="rounded-full border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   Provider sign in
                 </Link>
                 <Link
                   href="/profile"
-                  className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
+                  className="rounded-full bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
                 >
                   Customer sign in
                 </Link>
               </div>
             </>
           )}
-        </div>
-      </main>
-    </div>
+      </div>
+    </AuthLayout>
   );
 }
 
 export default function VerifyEmailPage() {
   return (
     <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
-          Loading verification...
-        </div>
-      }
+      fallback={<BrandLoader />}
     >
       <VerifyEmailContent />
     </Suspense>

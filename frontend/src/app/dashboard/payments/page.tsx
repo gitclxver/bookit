@@ -17,12 +17,14 @@ import {
 import { api, ApiError } from "@/lib/api";
 import {
   isWalletMethod,
+  formatWhen,
   money,
   paymentMethodLabel,
   paymentStatusClass,
   titleCase,
 } from "@/lib/format";
 import { useAuth } from "@/components/dashboard/auth-provider";
+import BrandLoader from "@/components/ui/brand-loader";
 import ConfirmDialog, { type ConfirmTone } from "@/components/ui/confirm-dialog";
 import CopyButton from "@/components/ui/copy-button";
 import Modal from "@/components/ui/modal";
@@ -160,7 +162,10 @@ export default function PaymentsPage() {
     );
     const verifiedTotal = payments
       .filter((p) => p.status === "VERIFIED" || p.status === "REFUNDED")
-      .reduce((sum, p) => sum + Number(p.amount), 0);
+      .reduce(
+        (sum, p) => sum + Number(p.amount) - Number(p.refunded_amount || 0),
+        0,
+      );
     const refundedTotal = payments.reduce(
       (sum, p) => sum + Number(p.refunded_amount || 0),
       0,
@@ -342,20 +347,19 @@ export default function PaymentsPage() {
   }
 
   if (!provider || methods === null) {
-    return <p className="text-sm text-slate-500">Loading payments...</p>;
+    return <BrandLoader inline />;
   }
 
   const walletSelected = isWalletMethod(form.method_type);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4 sm:space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-sm font-medium text-blue-600">Money</p>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl lg:text-3xl">
             Payments &amp; Wallets
           </h1>
-          <p className="mt-2 text-sm text-slate-500">
+          <p className="mt-1 hidden text-sm text-slate-500 sm:block">
             Configure bank EFT, Direct Deposit, eWallet, EasyWallet, and mobile
             wallet details, and verify incoming payments for{" "}
             {provider.business_name}.
@@ -364,8 +368,9 @@ export default function PaymentsPage() {
 
         <button
           type="button"
+          data-tour="payment-method"
           onClick={openCreateMethod}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 sm:w-auto"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 sm:w-auto"
         >
           <Plus size={18} />
           Add payment method
@@ -380,29 +385,29 @@ export default function PaymentsPage() {
 
       {/* Summary strip */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
           <p className="text-xs font-medium text-slate-500">Active methods</p>
-          <p className="mt-2 text-2xl font-bold text-slate-900">
+          <p className="mt-1 truncate text-lg font-bold sm:text-2xl text-slate-900">
             {stats.activeMethods}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
           <p className="text-xs font-medium text-slate-500">
             Awaiting verification
           </p>
-          <p className="mt-2 text-2xl font-bold text-amber-600">
+          <p className="mt-1 truncate text-lg font-bold sm:text-2xl text-amber-600">
             {stats.awaitingCount}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-          <p className="text-xs font-medium text-slate-500">Verified volume</p>
-          <p className="mt-2 text-2xl font-bold text-emerald-700">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+          <p className="text-xs font-medium text-slate-500">Money received</p>
+          <p className="mt-1 truncate text-lg font-bold sm:text-2xl text-emerald-700">
             {money(stats.verifiedTotal, provider.currency)}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
           <p className="text-xs font-medium text-slate-500">Recorded refunds</p>
-          <p className="mt-2 text-2xl font-bold text-slate-900">
+          <p className="mt-1 truncate text-lg font-bold sm:text-2xl text-slate-900">
             {money(stats.refundedTotal, provider.currency)}
           </p>
         </div>
@@ -434,14 +439,14 @@ export default function PaymentsPage() {
             <button
               type="button"
               onClick={openCreateMethod}
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-700"
+              className="mt-4 inline-flex items-center gap-2 rounded-full bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-700"
             >
               <Plus size={15} />
               Add your first method
             </button>
           </div>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 min-[1800px]:grid-cols-4">
             {methods.map((method) => {
               const wallet = isWalletMethod(method.method_type);
               return (
@@ -459,7 +464,7 @@ export default function PaymentsPage() {
                         <div
                           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
                             wallet
-                              ? "bg-violet-50 text-violet-600"
+                              ? "bg-blue-50 text-blue-600"
                               : "bg-blue-50 text-blue-600"
                           }`}
                         >
@@ -513,7 +518,7 @@ export default function PaymentsPage() {
                       {method.phone_number && (
                         <div className="flex items-center justify-between gap-2 pt-0.5">
                           <p className="inline-flex items-center gap-1 font-medium text-slate-800">
-                            <Phone size={12} className="text-violet-600" />
+                            <Phone size={12} className="text-blue-600" />
                             {method.phone_number}
                           </p>
                           <CopyButton value={method.phone_number} />
@@ -591,7 +596,7 @@ export default function PaymentsPage() {
         <div className="flex flex-col justify-between gap-4 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:px-6 sm:py-5">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">
-              Submitted payments
+              Payments
             </h2>
             <p className="mt-1 text-xs text-slate-500">
               Approve proof to confirm a booking once the deposit is covered.
@@ -603,7 +608,7 @@ export default function PaymentsPage() {
                 key={tab}
                 type="button"
                 onClick={() => setStatusFilter(tab)}
-                className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold transition max-sm:min-h-10 ${
                   statusFilter === tab
                     ? "bg-blue-600 text-white"
                     : "bg-slate-100 text-slate-600 hover:bg-slate-200"
@@ -628,12 +633,16 @@ export default function PaymentsPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-sm font-bold text-slate-900">
-                      Payment #{payment.id}
+                      {booking?.customer_name ?? `Payment #${payment.id}`}
                     </p>
                     <p className="text-xs text-slate-500">
                       {booking
                         ? `${booking.reference} · ${booking.service_name}`
                         : `Booking #${payment.booking_id}`}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {payment.payment_method_id === null ? "Recorded" : "Sent"}{" "}
+                        {formatWhen(payment.submitted_at)}
                     </p>
                   </div>
                   <span
@@ -648,7 +657,9 @@ export default function PaymentsPage() {
                     {money(payment.amount, payment.currency)}
                   </span>
                   <span className="text-xs text-slate-500">
-                    Ref: {payment.reference || "—"}
+                    {payment.payment_method_id === null
+                      ? "Cash"
+                      : `Ref: ${payment.reference || "none"}`}
                   </span>
                 </div>
 
@@ -747,10 +758,18 @@ export default function PaymentsPage() {
                   >
                     <td className="px-5 py-4">
                       <p className="text-sm font-semibold text-slate-800">
-                        #{payment.id}
+                        {booking?.customer_name ?? `Payment #${payment.id}`}
                       </p>
                       <p className="mt-1 text-xs text-slate-500">
-                        {payment.reference || "No reference"}
+                        {payment.payment_method_id === null ? "Recorded" : "Sent"}{" "}
+                        {formatWhen(payment.submitted_at)}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {payment.reference
+                          ? `Reference: ${payment.reference}`
+                          : payment.payment_method_id === null
+                            ? "Cash"
+                            : "No reference"}
                       </p>
                       {payment.proof_url && (
                         <a
@@ -1056,14 +1075,14 @@ export default function PaymentsPage() {
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="w-full rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50 sm:w-auto sm:py-2.5"
+              className="w-full rounded-full border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50 sm:w-auto sm:py-2.5"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={pending}
-              className="w-full rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60 sm:w-auto sm:py-2.5"
+              className="w-full rounded-full bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60 sm:w-auto sm:py-2.5"
             >
               {pending
                 ? "Saving..."

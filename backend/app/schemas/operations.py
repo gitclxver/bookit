@@ -1,15 +1,17 @@
 from pydantic import BaseModel, Field, ConfigDict
-from datetime import date, time, datetime
+from datetime import date, datetime
+from decimal import Decimal
+from app.schemas.common import LocalTime
 
 class RescheduleBookingIn(BaseModel):
     appointment_date: date
-    start_time: time
+    start_time: LocalTime
 
 class CancelBookingIn(BaseModel):
     reason: str | None = Field(default=None, max_length=1000)
 
 class RefundIn(BaseModel):
-    amount: float = Field(gt=0)
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
     note: str | None = Field(default=None, max_length=1000)
 
 class NotificationOut(BaseModel):

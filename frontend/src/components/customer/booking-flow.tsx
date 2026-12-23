@@ -15,10 +15,14 @@ import {
   CreditCard,
   Info,
   MapPin,
+  Minus,
+  Plus,
+  Repeat,
   Search,
   ShieldCheck,
   Timer,
   UserCheck,
+  Users,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import {
@@ -29,6 +33,7 @@ import {
   useRecentProviders,
 } from "@/lib/customer-session";
 import {
+  bookingExtras,
   bookingStatusClass,
   clock,
   endTime,
@@ -40,13 +45,20 @@ import {
   todayInputValue,
 } from "@/lib/format";
 import {
+  applyDiscount,
+  bestDiscount,
   computeDeposit,
   depositLabel,
+  discountRule,
   effectiveRuleFor,
+  maxQuantity,
 } from "@/lib/booking-rules";
-import { findFirstOpenDate, getDaySchedule, toIsoDate } from "@/lib/slots";
+import { findFirstOpenDate, getDaySchedule, toIsoDate, weeklyDates } from "@/lib/slots";
 import { readCache, writeCache } from "@/lib/swr-cache";
+import { SpamNote } from "@/components/ui/auth-layout";
+import BrandLoader from "@/components/ui/brand-loader";
 import { useBackendWarmup, warmUpBackend } from "@/lib/server-warmup";
+import ProviderSearch from "@/components/customer/provider-search";
 import PaymentSubmitCard from "@/components/customer/payment-submit-card";
 import CopyButton from "@/components/ui/copy-button";
 import type {
@@ -87,8 +99,10 @@ export default function BookingFlow({
   );
 
   // Customer session (optional!)
-  const customerToken = useCustomerToken();
+  const savedToken = useCustomerToken();
   const customerHint = useCustomerHint();
+  const customerToken =
+    customerHint?.awaiting_verification ? null : savedToken;
   const customerLabel = customerHint
     ? [customerHint.first_name, customerHint.last_name]
         .filter(Boolean)
@@ -119,6 +133,8 @@ export default function BookingFlow({
     null,
   );
   const [durationMinutes, setDurationMinutes] = useState<number>(60);
+  const [wantedPeople, setWantedPeople] = useState(1);
+  const [wantedSessions, setWantedSessions] = useState(1);
   const [monthOffset, setMonthOffset] = useState(0);
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedTime, setSelectedTime] = useState<string>("");
@@ -144,6 +160,36 @@ export default function BookingFlow({
     PaymentMethodPublic[]
   >([]);
   const [loadingTrackMethods, setLoadingTrackMethods] = useState(false);
+
+  const [myBookings, setMyBookings] = useState<Booking[] | null>(null);
+  const [myBookingsError, setMyBookingsError] = useState("");
+  const showMyBookings =
+    Boolean(customerToken) && activeTab === "track" && !embeddedInProfile;
+
+  useEffect(() => {
+    if (!showMyBookings || !customerToken) return;
+    let active = true;
+    api
+      .customerBookings(customerToken)
+      .then((items) => {
+        if (!active) return;
+        setMyBookings(items);
+        setMyBookingsError("");
+      })
+      .catch((caught) => {
+        if (!active) return;
+        setMyBookingsError(
+          caught instanceof ApiError && caught.status === 401
+            ? "Your session has ended. Open your profile to sign in again."
+            : caught instanceof ApiError
+              ? caught.message
+              : "Could not load your bookings.",
+        );
+      });
+    return () => {
+      active = false;
+    };
+  }, [showMyBookings, customerToken]);
 
   const loadProvider = useCallback(async (rawUsername: string) => {
     const clean = rawUsername.trim().replace(/^@/, "").toLowerCase();
@@ -390,7 +436,7 @@ export default function BookingFlow({
       : selectedService.duration_minutes
     : 60;
 
-  const estimatedPrice = useMemo(() => {
+  const visitPrice = useMemo(() => {
     if (!selectedService) return 0;
     const base = Number(selectedService.price);
     if (selectedService.pricing_type === "HOURLY") {
@@ -398,6 +444,17 @@ export default function BookingFlow({
     }
     return base;
   }, [selectedService, effectiveDuration]);
+
+  const maxPeople = maxQuantity(selectedService, "GROUP");
+  const maxSessions = maxQuantity(selectedService, "SESSIONS");
+  const people = Math.min(wantedPeople, maxPeople);
+  const sessions = Math.min(wantedSessions, maxSessions);
+  const fullPrice = visitPrice * people * sessions;
+  const discount = bestDiscount(selectedService, people, sessions);
+  const { off: discountOff, total: estimatedPrice } = applyDiscount(
+    fullPrice,
+    discount?.percent ?? 0,
+  );
 
   // ---- EFFECTIVE RULE FOR THE CURRENTLY SELECTED SERVICE ----
   // This is what makes per-service overrides actually take effect in the UI.
@@ -432,10 +489,7 @@ export default function BookingFlow({
 
   // These now read from the effective rule (was: provider.booking_rules only).
   const paymentWindowMinutes = effectiveRule.payment_window_minutes;
-  const estimatedDeposit = useMemo(
-    () => computeDeposit(estimatedPrice, effectiveRule),
-    [estimatedPrice, effectiveRule],
-  );
+  const estimatedDeposit = computeDeposit(estimatedPrice, effectiveRule);
   const depositShortLabel = depositLabel(effectiveRule, (n) =>
     money(n, provider?.currency ?? "NAD"),
   );
@@ -470,6 +524,15 @@ export default function BookingFlow({
     : "";
 
   const chosenTime = selectedTime || customTime;
+  const sessionDates = weeklyDates(
+    availability,
+    activeDate,
+    chosenTime,
+    effectiveDuration,
+    sessions,
+    scheduleOptions,
+  );
+  const tooFewDates = Boolean(chosenTime) && sessionDates.length < sessions;
 
   async function handleCreateBooking(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -491,6 +554,8 @@ export default function BookingFlow({
             start_time: chosenTime,
             duration_minutes: effectiveDuration,
             notes: notes.trim() || null,
+            people,
+            extra_dates: sessionDates.slice(1),
           },
           idempotencyKey,
         );
@@ -507,6 +572,8 @@ export default function BookingFlow({
             start_time: chosenTime,
             duration_minutes: effectiveDuration,
             notes: notes.trim() || null,
+            people,
+            extra_dates: sessionDates.slice(1),
           },
           idempotencyKey,
         );
@@ -567,12 +634,12 @@ export default function BookingFlow({
         </div>
       )}
       {!embeddedInProfile && (
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
-          <div className="grid w-full grid-cols-2 rounded-2xl border border-slate-200 bg-white p-1 shadow-sm sm:inline-flex sm:w-auto">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div className="grid w-full max-w-sm grid-cols-2 rounded-full border border-slate-200 bg-white p-1 shadow-sm">
             <button
               type="button"
               onClick={() => setActiveTab("book")}
-              className={`rounded-xl px-3 py-2.5 text-xs font-semibold transition sm:px-4 sm:py-2 sm:text-sm ${
+              className={`rounded-full px-4 py-2.5 text-xs font-semibold transition sm:px-5 sm:text-sm ${
                 activeTab === "book"
                   ? "bg-blue-600 text-white"
                   : "text-slate-600 hover:text-slate-900"
@@ -583,13 +650,13 @@ export default function BookingFlow({
             <button
               type="button"
               onClick={() => setActiveTab("track")}
-              className={`rounded-xl px-3 py-2.5 text-xs font-semibold transition sm:px-4 sm:py-2 sm:text-sm ${
+              className={`rounded-full px-4 py-2.5 text-xs font-semibold transition sm:px-5 sm:text-sm ${
                 activeTab === "track"
                   ? "bg-blue-600 text-white"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              Track booking
+              {customerToken ? "My bookings" : "Track booking"}
             </button>
           </div>
 
@@ -621,10 +688,63 @@ export default function BookingFlow({
       )}
 
       {activeTab === "track" && !embeddedInProfile ? (
-        <div className="space-y-6 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
+        <div className="space-y-6 rounded-[28px] border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
+          {showMyBookings && (
+            <div className="border-b border-slate-100 pb-6">
+              <h2 className="text-xl font-bold text-slate-900">
+                Your bookings
+              </h2>
+              {myBookingsError ? (
+                <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+                  {myBookingsError}
+                </p>
+              ) : myBookings === null ? (
+                <BrandLoader inline />
+              ) : myBookings.length === 0 ? (
+                <p className="mt-2 text-sm text-slate-500">
+                  Nothing booked yet. Your bookings will appear here.
+                </p>
+              ) : (
+                <ul className="mt-4 space-y-2.5">
+                  {myBookings.map((item) => (
+                    <li key={item.id}>
+                      <Link
+                        href={`/book/checkout/${encodeURIComponent(item.reference)}`}
+                        className="flex flex-col gap-3 rounded-2xl border border-slate-200 p-4 transition hover:border-blue-300 hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <span className="min-w-0">
+                          <span className="block font-semibold text-slate-900">
+                            {item.service_name}
+                          </span>
+                          <span className="mt-1 block text-xs text-slate-500">
+                            {item.provider_name ? `${item.provider_name} · ` : ""}
+                            {item.date} at {clock(item.start_time)}
+                            {bookingExtras(item) && ` · ${bookingExtras(item)}`}
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 flex-wrap gap-2 text-xs font-semibold">
+                          <span
+                            className={`rounded-full px-3 py-1 ${bookingStatusClass(item.status)}`}
+                          >
+                            {titleCase(item.status)}
+                          </span>
+                          <span
+                            className={`rounded-full px-3 py-1 ${paymentStatusClass(item.payment_status)}`}
+                          >
+                            {titleCase(item.payment_status)}
+                          </span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
           <div>
             <h2 className="text-xl font-bold text-slate-900">
-              Track your booking
+              {showMyBookings ? "Find another booking" : "Track your booking"}
             </h2>
             <p className="mt-1 text-sm text-slate-500">
               Enter your booking reference to check status, download a calendar
@@ -654,7 +774,7 @@ export default function BookingFlow({
             <button
               type="submit"
               disabled={trackPending}
-              className="rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+              className="rounded-full bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
             >
               {trackPending ? "Searching..." : "Find booking"}
             </button>
@@ -715,7 +835,9 @@ export default function BookingFlow({
                 <div>
                   <p className="text-xs text-slate-400">Total price</p>
                   <p className="mt-1 text-sm font-semibold text-slate-800">
-                    {money(trackResult.total_price, trackResult.currency)}
+                    {trackResult.series_reference
+                      ? `Included in ${trackResult.series_reference}`
+                      : money(trackResult.total_price, trackResult.currency)}
                   </p>
                 </div>
                 <div>
@@ -730,21 +852,22 @@ export default function BookingFlow({
                 <a
                   href={api.bookingCalendarUrl(trackResult.reference)}
                   download={`${trackResult.reference}.ics`}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:w-auto sm:py-2.5"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:w-auto sm:py-2.5"
                 >
                   <CalendarPlus size={15} />
                   Add to calendar (.ics)
                 </a>
                 <Link
                   href={`/book/checkout/${encodeURIComponent(trackResult.reference)}`}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-xs font-semibold text-white hover:bg-blue-700 sm:w-auto sm:py-2.5"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-blue-600 px-4 py-3 text-xs font-semibold text-white hover:bg-blue-700 sm:w-auto sm:py-2.5"
                 >
                   <CreditCard size={15} />
                   Open checkout page
                 </Link>
               </div>
 
-              {(trackResult.status === "PENDING_PAYMENT" ||
+              {!trackResult.series_reference &&
+                (trackResult.status === "PENDING_PAYMENT" ||
                 trackResult.status === "CONFIRMED") &&
                 trackResult.payment_status !== "PAID" && (
                   <div className="space-y-4 border-t border-slate-200 pt-5">
@@ -770,7 +893,7 @@ export default function BookingFlow({
                         <button
                           type="submit"
                           disabled={loadingTrackMethods}
-                          className="rounded-xl bg-slate-900 px-5 py-3 text-xs font-semibold text-white hover:bg-slate-800"
+                          className="rounded-full bg-slate-900 px-5 py-3 text-xs font-semibold text-white hover:bg-slate-800"
                         >
                           {loadingTrackMethods
                             ? "Loading..."
@@ -801,42 +924,22 @@ export default function BookingFlow({
       ) : (
         <div className="space-y-6">
           {!initialUsername && (
-            <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  loadProvider(usernameInput);
+            <div
+              data-tour="provider-search"
+              className="rounded-[28px] bg-[#FDEAF6] p-4 ring-1 ring-[#F0B6E4]/40 sm:rounded-[36px] sm:p-6">
+              <ProviderSearch
+                value={usernameInput}
+                onChange={setUsernameInput}
+                onSelect={(username) => {
+                  setUsernameInput(username);
+                  loadProvider(username);
                 }}
-                className="flex flex-col gap-3 sm:flex-row sm:items-end"
-              >
-                <div className="flex-1">
-                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    Find provider by username
-                  </label>
-                  <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">
-                      @
-                    </span>
-                    <input
-                      value={usernameInput}
-                      onChange={(e) => setUsernameInput(e.target.value)}
-                      placeholder="provider_username"
-                      className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-9 pr-4 text-sm outline-none focus:border-blue-500"
-                    />
-                  </div>
-                </div>
-                <button
-                  type="submit"
-                  disabled={loadingProvider}
-                  className="w-full rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
-                >
-                  {loadingProvider ? "Loading..." : "Load booking page"}
-                </button>
-              </form>
+                pending={loadingProvider}
+              />
 
               {recentProviders.length > 0 && (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-slate-400">Recent:</span>
+                <div className="mt-4 flex flex-wrap items-center gap-2 px-2">
+                  <span className="text-xs text-slate-500">Recent:</span>
                   {recentProviders.map((item) => (
                     <button
                       key={item}
@@ -847,8 +950,8 @@ export default function BookingFlow({
                       }}
                       className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                         loadedUsername === item
-                          ? "bg-blue-100 text-blue-700"
-                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                          ? "bg-blue-600 text-white"
+                          : "bg-white text-slate-600 hover:text-blue-600"
                       }`}
                     >
                       @{item}
@@ -865,14 +968,10 @@ export default function BookingFlow({
             </div>
           )}
 
-          {loadingProvider && (
-            <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-              Loading provider services and availability...
-            </div>
-          )}
+          {loadingProvider && <BrandLoader inline />}
 
           {!loadingProvider && provider && (
-            <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+            <div className="overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_24px_60px_-20px_rgba(30,18,72,.14)]">
               {/* Provider banner */}
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 bg-slate-50/70 px-6 py-6 sm:px-8">
                 <div>
@@ -893,6 +992,17 @@ export default function BookingFlow({
                         <MapPin size={14} className="text-slate-400" />
                         {provider.location}
                       </span>
+                    )}
+                    {provider.maps_url && (
+                      <a
+                        href={provider.maps_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:underline"
+                      >
+                        <MapPin size={14} />
+                        Open in Google Maps
+                      </a>
                     )}
                     <span className="inline-flex items-center gap-1.5">
                       <Clock3 size={14} className="text-slate-400" />
@@ -952,6 +1062,26 @@ export default function BookingFlow({
                         )}
                       </strong>
                     </div>
+                    {sessionDates.length > 1 && (
+                      <div className="flex justify-between gap-3">
+                        <span className="text-slate-500">All sessions</span>
+                        <strong className="text-right text-slate-900">
+                          {sessionDates.join(", ")}
+                        </strong>
+                      </div>
+                    )}
+                    {createdBooking.discount_name && (
+                      <div className="flex justify-between gap-3 text-emerald-700">
+                        <span>{createdBooking.discount_name}</span>
+                        <strong>
+                          -
+                          {money(
+                            createdBooking.discount_amount ?? 0,
+                            createdBooking.currency,
+                          )}
+                        </strong>
+                      </div>
+                    )}
                     <div className="flex justify-between gap-3">
                       <span className="text-slate-500">Status</span>
                       <span
@@ -1014,7 +1144,7 @@ export default function BookingFlow({
                       <a
                         href={api.bookingCalendarUrl(createdBooking.reference)}
                         download={`${createdBooking.reference}.ics`}
-                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                        className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                       >
                         <CalendarPlus size={16} />
                         Add to calendar (.ics)
@@ -1034,7 +1164,7 @@ export default function BookingFlow({
                             setActiveTab("track");
                             handleTrackLookup(createdBooking.reference);
                           }}
-                          className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                          className="rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                         >
                           Track booking
                         </button>
@@ -1048,7 +1178,7 @@ export default function BookingFlow({
                           setCustomTime("");
                           setNotes("");
                         }}
-                        className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+                        className="rounded-full bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
                       >
                         Book another slot
                       </button>
@@ -1147,6 +1277,7 @@ export default function BookingFlow({
                                 placeholder="you@example.com"
                                 className={inputClass}
                               />
+                              <SpamNote />
                             </div>
                             <div>
                               <label className="mb-1.5 block text-sm font-medium text-slate-700">
@@ -1209,7 +1340,7 @@ export default function BookingFlow({
                       <button
                         type="submit"
                         disabled={submitPending}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-blue-600 px-6 py-3.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
                       >
                         {submitPending
                           ? "Reserving slot..."
@@ -1236,9 +1367,42 @@ export default function BookingFlow({
                         {chosenTime} – {endTime(chosenTime, effectiveDuration)}{" "}
                         ({effectiveDuration} min)
                       </p>
+                      {people > 1 && (
+                        <p className="mt-1.5 flex items-center gap-2 text-sm text-slate-600">
+                          <Users size={15} className="text-slate-400" />
+                          {people} people
+                        </p>
+                      )}
+                      {sessions > 1 && (
+                        <p className="mt-1.5 flex gap-2 text-sm text-slate-600">
+                          <Repeat
+                            size={15}
+                            className="mt-0.5 shrink-0 text-slate-400"
+                          />
+                          Then {sessionDates.slice(1).join(", ")}
+                        </p>
+                      )}
                     </div>
 
                     <div className="space-y-2 border-t border-slate-200 pt-4 text-sm">
+                      {discount && (
+                        <>
+                          <div className="flex justify-between">
+                            <span className="text-slate-500">Full price</span>
+                            <span className="text-slate-600">
+                              {money(fullPrice, provider.currency)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between gap-3 text-emerald-700">
+                            <span>
+                              {discount.name} ({discount.percent}%)
+                            </span>
+                            <strong className="shrink-0">
+                              -{money(discountOff, provider.currency)}
+                            </strong>
+                          </div>
+                        </>
+                      )}
                       <div className="flex justify-between">
                         <span className="text-slate-500">Estimated total</span>
                         <strong className="text-slate-900">
@@ -1351,6 +1515,18 @@ export default function BookingFlow({
                                   {svc.pricing_type === "HOURLY" ? " / hr" : ""}
                                 </span>
                               </div>
+                              {(svc.discounts ?? []).length > 0 && (
+                                <span className="mt-2 flex flex-wrap gap-1.5">
+                                  {svc.discounts?.map((item) => (
+                                    <span
+                                      key={item.id}
+                                      className="rounded-full bg-[#FDEAF6] px-2.5 py-1 text-[11px] font-semibold text-[#1E1248]"
+                                    >
+                                      {item.percent}% off {discountRule(item)}
+                                    </span>
+                                  ))}
+                                </span>
+                              )}
                               {/* Per-service deposit hint — shows the effective rule for THIS service */}
                               <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
                                 <span>
@@ -1402,6 +1578,47 @@ export default function BookingFlow({
                       </div>
                     )}
 
+                    {(maxPeople > 1 || maxSessions > 1) && (
+                      <div className="mt-5 space-y-3 rounded-2xl bg-slate-50 p-4">
+                        {maxPeople > 1 && (
+                          <Stepper
+                            label="People"
+                            value={people}
+                            max={maxPeople}
+                            onChange={setWantedPeople}
+                          />
+                        )}
+                        {maxSessions > 1 && (
+                          <Stepper
+                            label="Weekly sessions"
+                            value={sessions}
+                            max={maxSessions}
+                            onChange={setWantedSessions}
+                          />
+                        )}
+                        <p
+                          aria-live="polite"
+                          className="border-t border-slate-200 pt-3 text-sm text-slate-600"
+                        >
+                          Total{" "}
+                          {discount && (
+                            <s className="text-slate-400">
+                              {money(fullPrice, provider.currency)}
+                            </s>
+                          )}{" "}
+                          <strong className="text-slate-900">
+                            {money(estimatedPrice, provider.currency)}
+                          </strong>
+                          {discount && (
+                            <span className="block text-xs font-semibold text-emerald-700">
+                              {discount.name}: you save{" "}
+                              {money(discountOff, provider.currency)}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                    )}
+
                     <div className="mt-6 flex items-center gap-2 text-xs text-slate-400">
                       <ShieldCheck
                         size={15}
@@ -1429,7 +1646,7 @@ export default function BookingFlow({
                             setMonthOffset((v) => Math.max(0, v - 1))
                           }
                           disabled={monthOffset === 0}
-                          className="flex h-8 w-8 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                          className="flex h-10 w-10 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-30"
                         >
                           <ChevronLeft size={17} />
                         </button>
@@ -1440,14 +1657,14 @@ export default function BookingFlow({
                             setMonthOffset((v) => Math.min(2, v + 1))
                           }
                           disabled={monthOffset >= 2}
-                          className="flex h-8 w-8 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                          className="flex h-10 w-10 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-30"
                         >
                           <ChevronRight size={17} />
                         </button>
                       </div>
                     </div>
 
-                    <div className="mt-4 grid grid-cols-7 gap-y-1.5 text-center">
+                    <div className="mt-4 grid grid-cols-7 gap-1 text-center sm:gap-1.5">
                       {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
                         <span
                           key={`${d}-${i}`}
@@ -1487,12 +1704,12 @@ export default function BookingFlow({
                               setSelectedTime("");
                               setCustomTime("");
                             }}
-                            className={`mx-auto flex h-10 w-10 items-center justify-center rounded-full text-sm font-medium transition sm:h-9 sm:w-9 ${
+                            className={`flex h-11 w-full items-center justify-center rounded-xl text-sm font-medium transition-colors ${
                               active
                                 ? "bg-blue-600 text-white shadow-sm"
                                 : disabled
                                   ? "cursor-not-allowed text-slate-300"
-                                  : "text-slate-700 hover:bg-blue-50 hover:text-blue-600"
+                                  : "bg-slate-100/70 text-slate-700 hover:bg-blue-300"
                             }`}
                           >
                             {dayNum}
@@ -1561,11 +1778,22 @@ export default function BookingFlow({
                         </div>
                       )}
 
+                      {sessions > 1 && chosenTime && (
+                        <p
+                          role="status"
+                          className={`mt-4 rounded-xl px-4 py-3 text-xs leading-5 ${tooFewDates ? "bg-amber-50 text-amber-900" : "bg-blue-50 text-blue-900"}`}
+                        >
+                          {tooFewDates
+                            ? `Only ${sessionDates.length} of ${sessions} weekly sessions fit at ${chosenTime}. Pick an earlier date, another time or fewer sessions.`
+                            : `Your ${sessions} sessions at ${chosenTime}: ${sessionDates.join(", ")}. Weeks that are closed or taken are skipped.`}
+                        </p>
+                      )}
+
                       <button
                         type="button"
-                        disabled={!selectedService || !chosenTime}
+                        disabled={!selectedService || !chosenTime || tooFewDates}
                         onClick={() => setStep("details")}
-                        className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                        className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-blue-600 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
                       >
                         Continue
                         <ArrowRight size={16} />
@@ -1581,19 +1809,59 @@ export default function BookingFlow({
             <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center">
               <CalendarDays size={32} className="mx-auto text-blue-600" />
               <h3 className="mt-4 text-lg font-bold text-slate-900">
-                Enter a provider username to start booking
+                Who would you like to book?
               </h3>
               <p className="mx-auto mt-2 max-w-md text-sm text-slate-500">
-                Providers share their username (or direct link like{" "}
-                <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">
-                  /book/username
-                </code>
-                ). You don&apos;t need to sign in to create a booking.
+                Start typing a username or business name above. Close matches
+                show up too, so the spelling does not have to be perfect.
               </p>
             </div>
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function Stepper({
+  label,
+  value,
+  max,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  max: number;
+  onChange: (value: number) => void;
+}) {
+  const button =
+    "flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:border-blue-400 disabled:opacity-40";
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-sm font-semibold text-slate-700">{label}</span>
+      <span className="flex items-center gap-1">
+        <button
+          type="button"
+          aria-label={`Fewer: ${label}`}
+          disabled={value <= 1}
+          onClick={() => onChange(value - 1)}
+          className={button}
+        >
+          <Minus size={16} />
+        </button>
+        <output className="w-9 text-center text-sm font-bold text-slate-900">
+          {value}
+        </output>
+        <button
+          type="button"
+          aria-label={`More: ${label}`}
+          disabled={value >= max}
+          onClick={() => onChange(value + 1)}
+          className={button}
+        >
+          <Plus size={16} />
+        </button>
+      </span>
     </div>
   );
 }
