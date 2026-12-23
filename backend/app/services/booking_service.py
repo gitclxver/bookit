@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from zoneinfo import ZoneInfo
-import secrets, string
+import secrets
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -18,9 +18,14 @@ from app.services.records import audit, notify
 
 BLOCKING_STATUSES = {"PENDING_PAYMENT", "PENDING_CONFIRMATION", "CONFIRMED"}
 
-def make_booking_reference() -> str:
-    alphabet = string.ascii_uppercase + string.digits
-    return "BK-" + "".join(secrets.choice(alphabet) for _ in range(10))
+REFERENCE_CHARACTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def make_booking_reference(db: Session) -> str:
+    while True:
+        reference = "BK-" + "".join(secrets.choice(REFERENCE_CHARACTERS) for _ in range(6))
+        if db.scalar(select(Booking.id).where(Booking.reference == reference)) is None:
+            return reference
 
 
 def duration_label(minutes: int) -> str:
@@ -266,7 +271,7 @@ def create_booking(
     requires_payment = deposit > 0
 
     booking = Booking(
-        reference=make_booking_reference(),
+        reference=make_booking_reference(db),
         provider_id=provider.id,
         customer_id=customer.id,
         service_id=service.id,
@@ -296,7 +301,7 @@ def create_booking(
     db.flush()
     for number, day in enumerate(dates[1:], start=2):
         booking.sessions.append(Booking(
-            reference=make_booking_reference(), provider_id=provider.id, customer_id=customer.id,
+            reference=make_booking_reference(db), provider_id=provider.id, customer_id=customer.id,
             service_id=service.id, service_name=service.name, date=day, start_time=payload.start_time,
             duration_minutes=duration, currency=provider.currency, total_price=Decimal("0"),
             deposit_required=Decimal("0"), status=booking.status, payment_status="UNPAID",

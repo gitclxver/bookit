@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Timer,
   UserCheck,
+  X,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import {
@@ -24,6 +25,7 @@ import {
   useCustomerHint,
   useCustomerToken,
   useMountedClient,
+  clearRecentProviders,
   useRecentProviders,
 } from "@/lib/customer-session";
 import {
@@ -43,7 +45,13 @@ import {
   effectiveRuleFor,
   maxQuantity,
 } from "@/lib/booking-rules";
-import { findFirstOpenDate, getDaySchedule, toIsoDate, weeklyDates } from "@/lib/slots";
+import {
+  findFirstOpenDate,
+  getDaySchedule,
+  startTimeError,
+  toIsoDate,
+  weeklyDates,
+} from "@/lib/slots";
 import { readCache, writeCache } from "@/lib/swr-cache";
 import { SpamNote } from "@/components/ui/auth-layout";
 import BrandLoader from "@/components/ui/brand-loader";
@@ -461,6 +469,13 @@ export default function BookingFlow({
     : "";
 
   const chosenTime = selectedTime || customTime;
+  const customTimeError = startTimeError(
+    availability,
+    activeDate,
+    selectedTime ? "" : customTime,
+    effectiveDuration,
+    scheduleOptions,
+  );
   const sessionDates = weeklyDates(
     availability,
     activeDate,
@@ -686,6 +701,15 @@ export default function BookingFlow({
                       @{item}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={clearRecentProviders}
+                    aria-label="Clear recent searches"
+                    title="Clear recent searches"
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+                  >
+                    <X size={15} />
+                  </button>
                 </div>
               )}
             </div>
@@ -1347,21 +1371,40 @@ export default function BookingFlow({
                       )}
 
                       {daySchedule.windows.length > 0 && (
-                        <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
-                          <span>Or custom start time:</span>
+                        <div className="mt-4">
+                          <label
+                            htmlFor="custom-start"
+                            className={`mb-1.5 block ${LABEL}`}
+                          >
+                            Or choose your own start time
+                          </label>
                           <input
+                            id="custom-start"
                             type="time"
+                            aria-invalid={customTimeError ? true : undefined}
+                            aria-describedby={
+                              customTimeError ? "custom-start-error" : undefined
+                            }
                             value={customTime}
                             onChange={(e) => {
                               setCustomTime(e.target.value);
                               setSelectedTime("");
                             }}
-                            className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs outline-none focus:border-blue-500"
+                            className={`${FIELD} aria-invalid:border-red-500!`}
                           />
+                          {customTimeError && (
+                            <p
+                              id="custom-start-error"
+                              role="alert"
+                              className="mt-1.5 text-xs font-medium text-red-600"
+                            >
+                              {customTimeError}
+                            </p>
+                          )}
                         </div>
                       )}
 
-                      {sessions > 1 && chosenTime && (
+                      {sessions > 1 && chosenTime && !customTimeError && (
                         <p
                           role="status"
                           className={`mt-4 rounded-xl px-4 py-3 text-xs leading-5 ${tooFewDates ? "bg-amber-50 text-amber-900" : "bg-blue-50 text-blue-900"}`}
@@ -1374,7 +1417,12 @@ export default function BookingFlow({
 
                       <button
                         type="button"
-                        disabled={!selectedService || !chosenTime || tooFewDates}
+                        disabled={
+                          !selectedService ||
+                          !chosenTime ||
+                          Boolean(customTimeError) ||
+                          tooFewDates
+                        }
                         onClick={() => setStep("details")}
                         className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-blue-600 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
                       >

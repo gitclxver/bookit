@@ -211,3 +211,12 @@ export function rememberProvider(username: string) {
     // Ignore
   }
 }
+
+export function clearRecentProviders() {
+  try {
+    window.localStorage.removeItem(RECENT_PROVIDERS_KEY);
+  } catch {
+    return;
+  }
+  emitSessionChange();
+}

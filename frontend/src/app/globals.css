@@ -207,7 +207,8 @@ summary {
 @media (max-width: 639px), (pointer: coarse) {
   input,
   select,
-  textarea {
+  textarea,
+  button[role="combobox"] {
     font-size: 16px !important;
   }
 }

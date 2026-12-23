@@ -1,3 +1,4 @@
+import { formatDuration } from "@/lib/format";
 import type {
   PublicAvailability,
   PublicBookingRules,
@@ -202,6 +203,70 @@ export function getDaySchedule(
     slots: validSlots,
     reason,
   };
+}
+
+export function startTimeError(
+  availability: PublicAvailability | null,
+  dateStr: string,
+  time: string,
+  durationMinutes: number,
+  options?: { rules?: PublicBookingRules; timezone?: string },
+): string {
+  if (!availability || !dateStr || !time) return "";
+  const { windows } = getDaySchedule(
+    availability,
+    dateStr,
+    durationMinutes,
+    30,
+    options,
+  );
+  if (windows.length === 0) return "";
+
+  const start = parseTimeToMinutes(time);
+  const end = start + durationMinutes;
+  const open = windows.filter(
+    (item) =>
+      start >= parseTimeToMinutes(item.start_time) &&
+      start < parseTimeToMinutes(item.end_time),
+  );
+  if (open.length === 0) {
+    const hours = windows
+      .map(
+        (item) =>
+          `${item.start_time.slice(0, 5)} to ${item.end_time.slice(0, 5)}`,
+      )
+      .join(" and ");
+    return `Choose a time within opening hours: ${hours}.`;
+  }
+
+  const closing = Math.max(
+    ...open.map((item) => parseTimeToMinutes(item.end_time)),
+  );
+  if (end > closing) {
+    return `${formatDuration(durationMinutes)} from ${time.slice(0, 5)} would run past closing time at ${minutesToTime(closing)}.`;
+  }
+
+  const now = providerNowEpochMs(options?.timezone);
+  const startMs = slotEpochMs(dateStr, start);
+  const notice = options?.rules?.min_notice_hours ?? 0;
+  const furthest = options?.rules?.max_advance_days;
+  if (startMs < now) return "That time has already passed.";
+  if (startMs < now + notice * 3600_000) {
+    return `Book at least ${notice} ${notice === 1 ? "hour" : "hours"} ahead.`;
+  }
+  if (furthest != null && startMs > now + furthest * 86400_000) {
+    return `Bookings open only ${furthest} ${furthest === 1 ? "day" : "days"} ahead.`;
+  }
+
+  const taken = (availability.busy ?? []).some((item) => {
+    const busyStart = parseTimeToMinutes(item.start_time);
+    return (
+      item.date === dateStr &&
+      start < busyStart + item.duration_minutes &&
+      end > busyStart
+    );
+  });
+  return taken ? "That time clashes with another booking." : "";
 }
 
 export function weeklyDates(

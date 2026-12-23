@@ -113,7 +113,7 @@ export default function TrackBooking({
               value={input}
               onChange={(event) => setInput(event.target.value)}
               aria-label="Booking reference"
-              placeholder="BK-8F29A1B3C4"
+              placeholder="BK-8F29A3"
               autoComplete="off"
               spellCheck={false}
               className="h-14 w-full rounded-full border border-slate-200 bg-surface pl-12 pr-5 text-sm uppercase text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10"

@@ -71,6 +71,7 @@ import type {
   PaymentMethodPublic,
 } from "@/types/api";
 import { TextInput } from "@/components/ui/text-input";
+import Select from "@/components/ui/select";
 
 const fieldClass =
   "w-full rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm outline-none focus:border-blue-500";
@@ -889,18 +890,16 @@ function CustomerProfileContent() {
                   className="w-full rounded-xl border border-slate-200 bg-surface py-3 pl-10 pr-4 text-sm outline-none focus:border-blue-500"
                 />
               </div>
-              <select
+              <Select
+                label="Status"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm outline-none focus:border-blue-500"
-              >
-                <option value="ALL">All statuses</option>
-                {STATUSES.map((st) => (
-                  <option key={st} value={st}>
-                    {titleCase(st)}
-                  </option>
-                ))}
-              </select>
+                onChange={setStatusFilter}
+                className="sm:min-w-52"
+                options={[
+                  { value: "ALL", label: "All statuses" },
+                  ...STATUSES.map((st) => ({ value: st, label: titleCase(st) })),
+                ]}
+              />
             </div>
 
             {loadingData && !demo ? (

@@ -15,6 +15,7 @@ import type {
   Provider,
 } from "@/types/api";
 import { TextArea, TextInput } from "@/components/ui/text-input";
+import NumberInput from "@/components/ui/number-input";
 
 const fieldClass =
   "w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
@@ -472,8 +473,8 @@ export default function SettingsPage() {
                 <label className="mb-2 block text-sm font-medium text-slate-700">
                   Deposit percent
                 </label>
-                <input
-                  type="number"
+                <NumberInput
+
                   min={0}
                   max={100}
                   value={rules.deposit_percent}
@@ -491,8 +492,8 @@ export default function SettingsPage() {
                 <label className="mb-2 block text-sm font-medium text-slate-700">
                   Deposit amount ({provider.currency})
                 </label>
-                <input
-                  type="number"
+                <NumberInput
+
                   min={0}
                   step="0.01"
                   value={rules.deposit_amount ?? ""}
@@ -513,8 +514,8 @@ export default function SettingsPage() {
               <label className="mb-2 block text-sm font-medium text-slate-700">
                 Minimum notice (hours)
               </label>
-              <input
-                type="number"
+              <NumberInput
+
                 min={0}
                 value={rules.min_notice_hours}
                 onChange={(e) =>
@@ -530,8 +531,8 @@ export default function SettingsPage() {
               <label className="mb-2 block text-sm font-medium text-slate-700">
                 Maximum advance (days)
               </label>
-              <input
-                type="number"
+              <NumberInput
+
                 min={1}
                 value={rules.max_advance_days}
                 onChange={(e) =>
@@ -547,8 +548,8 @@ export default function SettingsPage() {
               <label className="mb-2 block text-sm font-medium text-slate-700">
                 Payment window (minutes)
               </label>
-              <input
-                type="number"
+              <NumberInput
+
                 min={1}
                 value={rules.payment_window_minutes}
                 onChange={(e) =>
@@ -564,8 +565,8 @@ export default function SettingsPage() {
               <label className="mb-2 block text-sm font-medium text-slate-700">
                 Cancellation notice (hours)
               </label>
-              <input
-                type="number"
+              <NumberInput
+
                 min={0}
                 value={rules.cancellation_notice_hours}
                 onChange={(e) =>

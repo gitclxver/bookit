@@ -38,6 +38,8 @@ import DurationInput from "@/components/ui/duration-input";
 import Modal from "@/components/ui/modal";
 import type { Booking, Service } from "@/types/api";
 import { TextArea, TextInput } from "@/components/ui/text-input";
+import Select from "@/components/ui/select";
+import NumberInput from "@/components/ui/number-input";
 
 const fieldClass =
   "w-full rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
@@ -814,25 +816,24 @@ export default function BookingsPage() {
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Service *
               </label>
-              <select
-                required
+              <Select
+                label="Service"
                 value={serviceId}
-                onChange={(event) => {
-                  setServiceId(event.target.value);
+                onChange={(next) => {
+                  setServiceId(next);
                   const service = activeServices.find(
-                    (item) => String(item.id) === event.target.value,
+                    (item) => String(item.id) === next,
                   );
                   if (service) setDuration(service.duration_minutes);
                 }}
-                className={fieldClass}
-              >
-                <option value="">Select a service</option>
-                {activeServices.map((service) => (
-                  <option key={service.id} value={service.id}>
-                    {service.name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "Select a service" },
+                  ...activeServices.map((service) => ({
+                    value: String(service.id),
+                    label: service.name,
+                  })),
+                ]}
+              />
             </div>
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
@@ -992,9 +993,8 @@ export default function BookingsPage() {
               >
                 Amount received ({cashTarget.currency})
               </label>
-              <input
+              <NumberInput
                 id="cash-amount"
-                type="number"
                 inputMode="decimal"
                 required
                 min="0.01"

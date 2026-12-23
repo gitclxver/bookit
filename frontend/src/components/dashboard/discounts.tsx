@@ -9,6 +9,8 @@ import ConfirmDialog from "@/components/ui/confirm-dialog";
 import Modal from "@/components/ui/modal";
 import type { Discount, Service } from "@/types/api";
 import { TextInput } from "@/components/ui/text-input";
+import Select from "@/components/ui/select";
+import NumberInput from "@/components/ui/number-input";
 
 const fieldClass =
   "w-full rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
@@ -254,26 +256,27 @@ export default function Discounts({
                   className={`mt-1.5 ${fieldClass}`}
                 />
               </label>
-              <label className="block text-sm font-medium text-slate-700">
+              <div className="block text-sm font-medium text-slate-700">
                 Applies to
-                <select
+                <Select
+                  label="Applies to"
                   value={form.serviceId}
-                  onChange={(e) => setForm({ ...form, serviceId: e.target.value })}
-                  className={`mt-1.5 ${fieldClass}`}
-                >
-                  <option value="">All services</option>
-                  {services.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  onChange={(serviceId) => setForm({ ...form, serviceId })}
+                  className="mt-1.5"
+                  options={[
+                    { value: "", label: "All services" },
+                    ...services.map((item) => ({
+                      value: String(item.id),
+                      label: item.name,
+                    })),
+                  ]}
+                />
+              </div>
               {form.type !== "monthly" && (
                 <label className="block text-sm font-medium text-slate-700">
                   {form.type === "group" ? "People needed" : "Sessions needed"}
-                  <input
-                    type="number"
+                  <NumberInput
+
                     required
                     min={2}
                     max={form.type === "group" ? 100 : MAX_SESSIONS}
@@ -286,8 +289,8 @@ export default function Discounts({
               {form.type === "group" && (
                 <label className="block text-sm font-medium text-slate-700">
                   Largest group you take
-                  <input
-                    type="number"
+                  <NumberInput
+
                     required
                     min={Math.max(2, count)}
                     max={100}
@@ -299,8 +302,8 @@ export default function Discounts({
               )}
               <label className="block text-sm font-medium text-slate-700">
                 Percent off
-                <input
-                  type="number"
+                <NumberInput
+
                   required
                   min={1}
                   max={90}

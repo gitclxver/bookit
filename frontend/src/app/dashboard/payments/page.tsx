@@ -40,6 +40,7 @@ import type {
   PaymentMethodType,
 } from "@/types/api";
 import { TextArea, TextInput } from "@/components/ui/text-input";
+import NumberInput from "@/components/ui/number-input";
 
 const fieldClass =
   "w-full rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
@@ -750,8 +751,8 @@ export default function PaymentsPage() {
 
                 {payment.status === "VERIFIED" && remaining > 0 && (
                   <div className="flex gap-2 pt-1">
-                    <input
-                      type="number"
+                    <NumberInput
+
                       min="0.01"
                       step="0.01"
                       max={remaining}
@@ -889,8 +890,8 @@ export default function PaymentsPage() {
                       )}
                       {payment.status === "VERIFIED" && remaining > 0 && (
                         <div className="flex gap-2">
-                          <input
-                            type="number"
+                          <NumberInput
+
                             min="0.01"
                             step="0.01"
                             max={remaining}

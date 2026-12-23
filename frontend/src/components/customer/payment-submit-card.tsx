@@ -13,6 +13,7 @@ import {
 } from "@/components/customer/booking-ui";
 import type { PaymentMethodPublic } from "@/types/api";
 import { TextInput } from "@/components/ui/text-input";
+import NumberInput from "@/components/ui/number-input";
 
 interface PayableBooking {
   reference: string;
@@ -334,9 +335,8 @@ export default function PaymentSubmitCard({
         >
           <label className="text-sm font-medium text-slate-700">
             Amount you sent ({booking.currency})
-            <input
+            <NumberInput
               required
-              type="number"
               min="0.01"
               step="0.01"
               value={amount}

@@ -1,5 +1,7 @@
 "use client";
 
+import NumberInput from "@/components/ui/number-input";
+
 const fieldClass =
   "w-full rounded-xl border border-slate-200 bg-surface py-3 pl-4 pr-11 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
 
@@ -27,8 +29,8 @@ export default function DurationInput({
       <div className="grid grid-cols-2 gap-2">
         {parts.map((part) => (
           <label key={part.unit} className="relative">
-            <input
-              type="number"
+            <NumberInput
+
               inputMode="numeric"
               min={0}
               max={part.max}

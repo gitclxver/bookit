@@ -21,6 +21,8 @@ import DurationInput from "@/components/ui/duration-input";
 import Modal from "@/components/ui/modal";
 import type { DepositType, Service } from "@/types/api";
 import { TextArea, TextInput } from "@/components/ui/text-input";
+import Select from "@/components/ui/select";
+import NumberInput from "@/components/ui/number-input";
 
 const fieldClass =
   "w-full rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
@@ -487,29 +489,29 @@ export default function ServicesPage() {
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Pricing type
               </label>
-              <select
+              <Select
+                label="Pricing type"
                 value={form.pricing_type}
-                onChange={(event) =>
+                onChange={(next) =>
                   setForm((prev) => ({
                     ...prev,
-                    pricing_type: event.target.value as "HOURLY" | "FIXED",
-                    flexible_duration: event.target.value === "HOURLY",
+                    pricing_type: next as "HOURLY" | "FIXED",
+                    flexible_duration: next === "HOURLY",
                   }))
                 }
-                className={fieldClass}
-              >
-                <option value="HOURLY">Hourly</option>
-                <option value="FIXED">Fixed price</option>
-              </select>
+                options={[
+                  { value: "HOURLY", label: "Hourly" },
+                  { value: "FIXED", label: "Fixed price" },
+                ]}
+              />
             </div>
 
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 Price ({provider.currency}) *
               </label>
-              <input
+              <NumberInput
                 required
-                type="number"
                 min="0.01"
                 step="0.01"
                 value={form.price}
@@ -580,25 +582,23 @@ export default function ServicesPage() {
                 >
                   Customers can add or remove
                 </label>
-                <select
+                <Select
                   id="duration-step"
-                  value={form.duration_step_minutes}
-                  onChange={(event) =>
+                  label="Customers can add or remove"
+                  value={String(form.duration_step_minutes)}
+                  onChange={(next) =>
                     setForm((prev) => ({
                       ...prev,
-                      duration_step_minutes: Number(event.target.value),
+                      duration_step_minutes: Number(next),
                     }))
                   }
-                  className={fieldClass}
-                >
-                  {[
+                  options={[
                     ...new Set([...DURATION_STEPS, form.duration_step_minutes]),
-                  ].map((step) => (
-                    <option key={step} value={step}>
-                      {formatDuration(step)} at a time
-                    </option>
-                  ))}
-                </select>
+                  ].map((step) => ({
+                    value: String(step),
+                    label: `${formatDuration(step)} at a time`,
+                  }))}
+                />
               </div>
             )}
 
@@ -710,8 +710,8 @@ export default function ServicesPage() {
                         <label className="mb-1.5 block text-sm font-medium text-slate-700">
                           Deposit amount ({provider.currency})
                         </label>
-                        <input
-                          type="number"
+                        <NumberInput
+
                           min={0}
                           step="0.01"
                           value={form.rule_override.deposit_amount ?? ""}
@@ -838,8 +838,8 @@ function RuleNumberField({
       <label className="mb-1.5 block text-sm font-medium text-slate-700">
         {label}
       </label>
-      <input
-        type="number"
+      <NumberInput
+
         min={min}
         max={max}
         value={value}
