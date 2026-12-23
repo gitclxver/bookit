@@ -47,6 +47,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
+    turbopackFileSystemCacheForBuild: false,
     instantInsights: { validationLevel: "manual-warning" },
   },
   turbopack: {
